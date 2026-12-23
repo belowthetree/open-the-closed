@@ -22,6 +22,13 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Run tests
         run: cargo test --workspace
+      - name: Build otc binary
+        run: cargo build --bin otc
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Test npm wrapper
+        run: node --test npm/open-the-closed/test/wrapper.test.mjs
 
   validate-manifests:
     runs-on: ubuntu-latest
@@ -58,4 +65,9 @@ jobs:
           assert isinstance(agy_hooks["open-the-closed"]["Stop"], list)
           assert "matcher" not in agy_hooks["open-the-closed"]["Stop"][0], "Stop hook must be flat"
           assert "matcher" in agy_hooks["open-the-closed"]["PostToolUse"][0], "PostToolUse must be grouped"
+          assert Path("plugins/antigravity/assets/logo.svg").is_file(), "Antigravity logo.svg missing"
+
+          install_sh = Path("scripts/install.sh").read_bytes()
+          assert b"\r\n" not in install_sh, "scripts/install.sh must use LF line endings"
+          print("OK assets and line endings")
           PY

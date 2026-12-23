@@ -3,6 +3,7 @@ pub mod config;
 pub mod doctor;
 pub mod export;
 pub mod init;
+pub mod install;
 pub mod lock;
 pub mod pipeline;
 pub mod redact_cmd;

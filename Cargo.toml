@@ -35,3 +35,8 @@ otc-redact = { path = "crates/otc-redact" }
 otc-git = { path = "crates/otc-git" }
 otc-adapters = { path = "crates/otc-adapters" }
 otc-core = { path = "crates/otc-core" }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

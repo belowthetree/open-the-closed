@@ -1,0 +1,27 @@
+{
+  "name": "open-the-closed",
+  "version": "0.1.0",
+  "description": "Zero-dependency npm wrapper for the otc binary (Claude Code, Antigravity, and Codex trajectory capture plugin).",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/belowthetree/open-the-closed.git"
+  },
+  "homepage": "https://github.com/belowthetree/open-the-closed",
+  "bin": {
+    "otc": "bin/otc.js"
+  },
+  "files": [
+    "bin/",
+    "lib/",
+    "scripts/",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "postinstall": "node scripts/postinstall.js",
+    "test": "node --test test/wrapper.test.mjs"
+  }
+}

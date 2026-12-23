@@ -353,3 +353,93 @@ fn discovers_claude_subagents_and_enforces_allowed_models() {
     assert_eq!(meta.subagents.len(), 1);
     assert!(metas[0].parent().unwrap().join(&meta.subagents[0].atif_file).exists());
 }
+
+#[test]
+fn incremental_sync_delta_stays_fast_on_long_sessions() {
+    let tmp = TempDir::new().expect("tempdir");
+    let repo = tmp.path();
+    init_git_repo(repo);
+
+    init_repository(
+        repo,
+        &InitOptions {
+            license: "CC-BY-4.0".to_string(),
+            format: StorageFormat::Atif,
+            workflow: WorkflowMode::WorkingTree,
+        },
+    )
+    .unwrap();
+
+    let transcript = tmp.path().join("long_cc.jsonl");
+    let mut initial = String::new();
+    for i in 0..200u32 {
+        initial.push_str(
+            &serde_json::json!({
+                "type": "user",
+                "uuid": format!("u{i}"),
+                "sessionId": "long-1",
+                "timestamp": "2026-12-23T05:00:00Z",
+                "cwd": repo,
+                "message": { "role": "user", "content": format!("Turn {i} prompt") }
+            })
+            .to_string(),
+        );
+        initial.push('\n');
+        initial.push_str(
+            &serde_json::json!({
+                "type": "assistant",
+                "uuid": format!("a{i}"),
+                "parentUuid": format!("u{i}"),
+                "sessionId": "long-1",
+                "timestamp": "2026-12-23T05:00:01Z",
+                "message": {
+                    "model": "claude-sonnet-4",
+                    "content": [{ "type": "text", "text": format!("Turn {i} reply") }]
+                }
+            })
+            .to_string(),
+        );
+        initial.push('\n');
+    }
+    fs::write(&transcript, &initial).unwrap();
+
+    let payload = serde_json::json!({
+        "session_id": "long-1",
+        "transcript_path": transcript,
+        "cwd": repo,
+        "hook_event_name": "Stop"
+    })
+    .to_string();
+
+    // Prime initial watermark.
+    assert_eq!(handle_hook(Platform::Claude, Some("Stop"), &payload), "{}");
+
+    // Append a single new turn and measure delta sync latency.
+    let mut appended = initial;
+    appended.push_str(
+        &serde_json::json!({
+            "type": "user",
+            "uuid": "u200",
+            "sessionId": "long-1",
+            "timestamp": "2026-12-23T05:05:00Z",
+            "cwd": repo,
+            "message": { "role": "user", "content": "Final delta turn" }
+        })
+        .to_string(),
+    );
+    appended.push('\n');
+    fs::write(&transcript, &appended).unwrap();
+
+    let start = std::time::Instant::now();
+    assert_eq!(handle_hook(Platform::Claude, Some("Stop"), &payload), "{}");
+    let elapsed = start.elapsed();
+    assert!(
+        elapsed.as_secs() < 5,
+        "delta sync took unexpectedly long: {elapsed:?}"
+    );
+
+    let metas = find_meta_files(&trajectories_dir(repo).join("sessions"));
+    assert_eq!(metas.len(), 1);
+    let meta: SessionMeta = serde_json::from_str(&fs::read_to_string(&metas[0]).unwrap()).unwrap();
+    assert_eq!(meta.step_count, 401);
+}

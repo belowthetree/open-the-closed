@@ -11,6 +11,7 @@ use otc_core::config::{state_dir, StorageFormat, WorkflowMode};
 use otc_core::doctor::run_doctor;
 use otc_core::export::{export_sessions, ExportFormat};
 use otc_core::init::{init_repository, InitOptions};
+use otc_core::install::{install_hooks, uninstall_hooks, InstallContext, InstallScope, InstallTarget};
 use otc_core::pipeline::handle_hook;
 use otc_core::redact_cmd::re_redact_sessions;
 use otc_core::status::get_status;
@@ -46,7 +47,20 @@ enum Commands {
         #[arg(long, value_enum, default_value_t = ScopeArg::User)]
         scope: ScopeArg,
         #[arg(long)]
+        absolute_bin: bool,
+        #[arg(long)]
+        print_only: bool,
+        #[arg(long)]
         git_hook: bool,
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Remove otc-managed hook entries while preserving other hooks and settings
+    Uninstall {
+        #[arg(long, value_enum, default_value_t = TargetArg::All)]
+        target: TargetArg,
+        #[arg(long, value_enum, default_value_t = ScopeArg::User)]
+        scope: ScopeArg,
         #[arg(long)]
         dry_run: bool,
     },
@@ -141,10 +155,30 @@ enum TargetArg {
     All,
 }
 
+impl From<TargetArg> for InstallTarget {
+    fn from(v: TargetArg) -> Self {
+        match v {
+            TargetArg::Claude => Self::Claude,
+            TargetArg::Antigravity => Self::Antigravity,
+            TargetArg::Codex => Self::Codex,
+            TargetArg::All => Self::All,
+        }
+    }
+}
+
 #[derive(Clone, Copy, ValueEnum)]
 enum ScopeArg {
     User,
     Workspace,
+}
+
+impl From<ScopeArg> for InstallScope {
+    fn from(v: ScopeArg) -> Self {
+        match v {
+            ScopeArg::User => Self::User,
+            ScopeArg::Workspace => Self::Workspace,
+        }
+    }
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -226,14 +260,53 @@ fn run_non_hook(cmd: Commands) -> Result<ExitCode> {
         Commands::Install {
             target,
             scope,
+            absolute_bin,
+            print_only,
             git_hook,
             dry_run,
         } => {
+            if !print_only {
+                let otc_command = if absolute_bin {
+                    std::env::current_exe()?.to_string_lossy().into_owned()
+                } else {
+                    "otc".to_string()
+                };
+                let ctx = InstallContext {
+                    repo_root: repo_root.clone(),
+                    home_dir: dirs::home_dir(),
+                    codex_home: std::env::var_os("CODEX_HOME").map(PathBuf::from),
+                    otc_command,
+                };
+                let actions = install_hooks(&ctx, target.into(), scope.into(), dry_run)?;
+                for act in actions {
+                    println!("[{}] {}: {}", act.status, act.platform, act.path.display());
+                    if let Some(note) = act.note {
+                        println!("    note: {note}");
+                    }
+                }
+            }
             print_install_instructions(target, scope, dry_run, &repo_root);
             if git_hook {
                 let msg = install_pre_commit_hook(&repo_root, dry_run)
                     .map_err(anyhow::Error::msg)?;
                 println!("  Git pre-commit hook: {msg}");
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Uninstall {
+            target,
+            scope,
+            dry_run,
+        } => {
+            let ctx = InstallContext {
+                repo_root: repo_root.clone(),
+                home_dir: dirs::home_dir(),
+                codex_home: std::env::var_os("CODEX_HOME").map(PathBuf::from),
+                otc_command: "otc".to_string(),
+            };
+            let actions = uninstall_hooks(&ctx, target.into(), scope.into(), dry_run)?;
+            for act in actions {
+                println!("[{}] {}: {}", act.status, act.platform, act.path.display());
             }
             Ok(ExitCode::SUCCESS)
         }
