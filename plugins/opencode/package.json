@@ -1,0 +1,13 @@
+{
+  "name": "@open-the-closed/opencode-plugin",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./server": "./server.js"
+  },
+  "description": "OpenCode plugin that forwards session snapshots to otc for redaction and ATIF v2.0 archival.",
+  "license": "MIT",
+  "repository": "https://github.com/belowthetree/open-the-closed"
+}

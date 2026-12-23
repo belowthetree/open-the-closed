@@ -1,0 +1,5 @@
+{"type":"user.message","timestamp":"2026-12-23T04:00:00Z","data":{"content":"List files"}}
+{"type":"assistant.reasoning","timestamp":"2026-12-23T04:00:01Z","data":{"content":"Use shell to inspect."}}
+{"type":"tool.execution_start","timestamp":"2026-12-23T04:00:02Z","data":{"toolCallId":"tc1","toolName":"bash","arguments":{"command":"ls"}}}
+{"type":"tool.execution_complete","timestamp":"2026-12-23T04:00:03Z","data":{"toolCallId":"tc1","success":true,"result":{"content":"README.md"}}}
+{"type":"assistant.message","timestamp":"2026-12-23T04:00:04Z","data":{"model":"gpt-5","content":"Found README.md"}}

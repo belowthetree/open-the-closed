@@ -408,7 +408,26 @@ plugins/codex/
 
 ### 5.2 单仓库共存布局
 
-通过在同一个 `open-the-closed` 仓库中分离目录，三端 Marketplace 与插件规范互不干扰：
+通过在同一个 `open-the-closed` 仓库中分离目录，各端 Marketplace 与插件规范互不干扰：
 - Claude Code 读取 `.claude-plugin/marketplace.json` → 加载 `./plugins/claude-code/`。
 - Antigravity 读取 `.agents/plugins.json`（或直接安装 `./plugins/antigravity/`）→ 加载根目录 `plugin.json` + `hooks.json`。
 - Codex CLI 读取 `.agents/plugins/marketplace.json` → 加载 `./plugins/codex/`。
+- OpenCode 插件位于 `./plugins/opencode/`（自动安装 OpenCode v2 目录插件至 `~/.config/opencode/plugins/open-the-closed/{package.json,server.js}` 或 `.opencode/plugins/open-the-closed/{package.json,server.js}`）。
+- Pi (`pi-coding-agent`) 扩展位于 `./plugins/pi/`（自动安装至 `~/.pi/agent/extensions/open-the-closed.ts` 或 `.pi/extensions/open-the-closed.ts`）。
+- Gemini CLI 扩展位于 `./plugins/gemini-cli/`（`gemini-extension.json` + `hooks/hooks.json`，或合并至 `settings.json`）。
+- Cursor Hooks 位于 `./plugins/cursor/hooks.json`（合并至 `~/.cursor/hooks.json` 或 `.cursor/hooks.json`）。
+- GitHub Copilot CLI Hooks 位于 `./plugins/copilot/hooks.json`（安装至 `~/.copilot/hooks/open-the-closed.json` 或 `.github/hooks/open-the-closed.json`）。
+
+---
+
+## 6. 扩展平台适配规范（OpenCode / Pi / Gemini CLI / Cursor / GitHub Copilot CLI）
+
+| 平台 | 触发机制与事件 | 安装位置（User / Workspace） | 会话源与解析方式 | Stdout 契约 |
+| :--- | :--- | :--- | :--- | :--- |
+| **OpenCode** | OpenCode v2 插件（`server.js` `setup(ctx)` + `ctx.event.subscribe`）监听 `session.execution.succeeded`、`session.execution.failed`、`session.execution.interrupted`、`session.idle`、`session.compacted` | `~/.config/opencode/plugins/open-the-closed/{package.json,server.js}` / `.opencode/plugins/open-the-closed/{package.json,server.js}` | 通过 `opencode session export <id>` 导出 JSON 快照并内联传入 `transcript_snapshot`（同时兼容 v1 `info.role`+`parts[]` 与 v2 `type`+`content[]`/`text`）；补采优先调 `opencode session list --format json` | `{}` |
+| **Pi (`pi-coding-agent`)** | TS 扩展监听 `agent_end`、`session_before_compact`、`session_shutdown` | `~/.pi/agent/extensions/open-the-closed.ts` / `.pi/extensions/open-the-closed.ts` | `~/.pi/agent/sessions/*/*.jsonl` 树状 JSONL（保留 `id` / `parentId` 于 `dev.pi.*` extension，配对 `toolCall` / `toolResult`） | `{}` |
+| **Gemini CLI** | `settings.json` Hooks：`SessionStart`、`AfterAgent`、`PreCompress`、`SessionEnd` | `~/.gemini/settings.json` / `.gemini/settings.json` | `~/.gemini/tmp/*/chats/session-*.{json,jsonl}`（单体 `.json` 走 Snapshot 增量去重，支持 `thoughts[]`、`toolCalls[]`、`tokens`） | `AfterAgent`: `{"decision":"allow"}`；其他 `{}` |
+| **Cursor** | `hooks.json`（`version: 1`）：`sessionStart`、`stop`、`subagentStop`、`preCompact`、`sessionEnd` | `~/.cursor/hooks.json` / `.cursor/hooks.json` | `~/.cursor/projects/*/agent-transcripts/*.jsonl` 与 `~/.cursor/chats/*/*.jsonl`（宽容解析并保留未知记录） | `{}` |
+| **GitHub Copilot CLI** | 跨平台 `bash`/`powershell` Hooks：`sessionStart`、`agentStop`、`sessionEnd` | `~/.copilot/hooks/open-the-closed.json` / `.github/hooks/open-the-closed.json` | `~/.copilot/session-state/<id>/events.jsonl`（通过同目录 `workspace.yaml` 精准匹配仓库 `cwd`，配对 `tool.execution_start` / `tool.execution_complete`） | `{}` |
+
+> **纯 Rust 零 C 依赖原则**：OpenCode V2 默认采用 SQLite（`opencode.db`）存储会话；`otc` 不引入 SQLite C 绑定，而是通过插件 SDK 与 `opencode session export` CLI 消费 JSON 快照（同时保留对旧版 JSON 存储目录的扫描回退）。

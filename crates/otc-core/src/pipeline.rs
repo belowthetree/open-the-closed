@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 use chrono::Utc;
 use otc_adapters::{
-    make_compaction_step, parse_hook_stdin, parse_transcript_lines, render_hook_stdout,
-    resolve_transcript_path, NormalizedHookInput, ParseContext, Platform,
+    make_compaction_step, parse_hook_stdin, parse_transcript_lines, parse_transcript_snapshot,
+    render_hook_stdout, resolve_transcript_path, NormalizedHookInput, ParseContext, Platform,
 };
 use otc_atif::{
     AgentInfo, AtifExtension, AtifHeader, AtifRecord, AtifStep, ContentBlock, ATIF_SCHEMA_VERSION,
@@ -191,7 +191,10 @@ pub fn process_hook_event(
         }
     }
 
-    let is_compaction = input.event.eq_ignore_ascii_case("PreCompact");
+    let is_compaction = input.event.eq_ignore_ascii_case("PreCompact")
+        || input.event.eq_ignore_ascii_case("PreCompress")
+        || input.event.eq_ignore_ascii_case("session_before_compact")
+        || input.event.eq_ignore_ascii_case("session.compacted");
 
     if input.event.eq_ignore_ascii_case("SubagentStop") {
         if cfg.privacy.include_subagents {
@@ -219,12 +222,25 @@ pub fn process_hook_event(
         return Ok(());
     }
 
-    if let Some(raw_tp) = &input.transcript_path {
+    if let Some(doc) = &input.inline_transcript {
+        sync_snapshot_doc(repo_root, cfg, &mut wm, doc, is_compaction)?;
+    } else if let Some(raw_tp) = &input.transcript_path {
         let tp = resolve_transcript_path(input.platform, raw_tp);
         if input.platform == Platform::Claude && input.event.eq_ignore_ascii_case("Stop") {
             wait_for_flush_lag(&tp, wm.byte_offset, Duration::from_millis(250));
         }
-        sync_main_transcript(repo_root, cfg, &mut wm, &tp, is_compaction)?;
+        if tp.extension().and_then(|s| s.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("json")) {
+            if tp.exists() {
+                if let Ok(raw) = fs::read_to_string(&tp) {
+                    if let Ok(doc) = serde_json::from_str::<serde_json::Value>(&raw) {
+                        wm.source_path = Some(tp.clone());
+                        sync_snapshot_doc(repo_root, cfg, &mut wm, &doc, is_compaction)?;
+                    }
+                }
+            }
+        } else {
+            sync_main_transcript(repo_root, cfg, &mut wm, &tp, is_compaction)?;
+        }
     } else if is_compaction {
         let step = make_compaction_step(wm.next_step_id, "pre_compact", None);
         wm.next_step_id += 1;
@@ -266,6 +282,25 @@ pub fn sync_transcript_file(
     });
 
     let tp = resolve_transcript_path(platform, raw_transcript_path);
+    if tp.extension().and_then(|s| s.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("json")) {
+        if !tp.exists() {
+            return Ok(false);
+        }
+        let raw = fs::read_to_string(&tp)?;
+        let doc: serde_json::Value = serde_json::from_str(&raw)?;
+        let prev_steps = wm.snapshot_step_count;
+        wm.source_path = Some(tp);
+        sync_snapshot_doc(repo_root, cfg, &mut wm, &doc, false)?;
+        let changed = wm.snapshot_step_count != prev_steps;
+        if changed && wm.header_written && model_allowed(cfg, &wm) {
+            write_meta_json(repo_root, cfg, &wm)?;
+            if cfg.storage.workflow == WorkflowMode::OrphanBranch && !wm.quarantined {
+                commit_session_to_orphan_branch(repo_root, cfg, &wm)?;
+            }
+        }
+        save_watermark(&st_dir, session_id, &wm)?;
+        return Ok(changed);
+    }
     let prev_offset = wm.byte_offset;
     sync_main_transcript(repo_root, cfg, &mut wm, &tp, false)?;
     let changed = wm.byte_offset != prev_offset;
@@ -277,6 +312,112 @@ pub fn sync_transcript_file(
     }
     save_watermark(&st_dir, session_id, &wm)?;
     Ok(changed)
+}
+
+pub fn sync_snapshot_value(
+    repo_root: &Path,
+    cfg: &OtcConfig,
+    platform: Platform,
+    session_id: &str,
+    doc: &serde_json::Value,
+) -> Result<bool> {
+    let st_dir = state_dir(repo_root);
+    let Some(_guard) = SessionLock::try_acquire(&st_dir, session_id, Duration::from_millis(200)) else {
+        return Ok(false);
+    };
+    let mut wm = load_watermark(&st_dir, session_id).unwrap_or_else(|| {
+        let git = collect_git_snapshot(repo_root, None);
+        Watermark::new(session_id, platform, git.head_commit)
+    });
+    let prev = wm.snapshot_step_count;
+    sync_snapshot_doc(repo_root, cfg, &mut wm, doc, false)?;
+    let changed = wm.snapshot_step_count != prev;
+    if changed && wm.header_written && model_allowed(cfg, &wm) {
+        write_meta_json(repo_root, cfg, &wm)?;
+        if cfg.storage.workflow == WorkflowMode::OrphanBranch && !wm.quarantined {
+            commit_session_to_orphan_branch(repo_root, cfg, &wm)?;
+        }
+    }
+    save_watermark(&st_dir, session_id, &wm)?;
+    Ok(changed)
+}
+
+fn sync_snapshot_doc(
+    repo_root: &Path,
+    cfg: &OtcConfig,
+    wm: &mut Watermark,
+    doc: &serde_json::Value,
+    append_compaction: bool,
+) -> Result<()> {
+    let batch = parse_transcript_snapshot(wm.platform, doc, cfg.privacy.include_thinking);
+    let total_steps = batch.steps.len();
+    if total_steps < wm.snapshot_step_count {
+        wm.snapshot_step_count = 0;
+    }
+
+    let mut delta_steps: Vec<AtifStep> = batch.steps.into_iter().skip(wm.snapshot_step_count).collect();
+    if delta_steps.is_empty() && !append_compaction {
+        return Ok(());
+    }
+
+    for step in &mut delta_steps {
+        step.step_id = wm.next_step_id;
+        wm.next_step_id += 1;
+        if step.source == otc_atif::StepSource::User {
+            wm.turn_count += 1;
+        }
+        if let Some(m) = &step.model {
+            if !m.is_empty() && !wm.models_used.contains(m) {
+                wm.models_used.push(m.clone());
+            }
+        }
+        if let Some(metrics) = &step.metrics {
+            wm.token_summary.input_tokens =
+                Some(wm.token_summary.input_tokens.unwrap_or(0) + metrics.input_tokens.unwrap_or(0));
+            wm.token_summary.cache_read_tokens = Some(
+                wm.token_summary.cache_read_tokens.unwrap_or(0)
+                    + metrics.cache_read_tokens.unwrap_or(0),
+            );
+            wm.token_summary.output_tokens = Some(
+                wm.token_summary.output_tokens.unwrap_or(0) + metrics.output_tokens.unwrap_or(0),
+            );
+        }
+    }
+    if append_compaction {
+        delta_steps.push(make_compaction_step(wm.next_step_id, "pre_compact", None));
+        wm.next_step_id += 1;
+    }
+
+    for m in batch.models_used {
+        if !wm.models_used.contains(&m) {
+            wm.models_used.push(m);
+        }
+    }
+    if batch.last_test_command.is_some() {
+        wm.last_test_command = batch.last_test_command;
+    }
+    if batch.last_test_exit_code.is_some() {
+        wm.last_test_exit_code = batch.last_test_exit_code;
+    }
+    if batch.last_build_exit_code.is_some() {
+        wm.last_build_exit_code = batch.last_build_exit_code;
+    }
+    wm.snapshot_step_count = total_steps;
+    wm.updated_at = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+
+    if delta_steps.is_empty() && cfg.filters.ignore_empty_sessions && !wm.header_written {
+        return Ok(());
+    }
+    if !model_allowed(cfg, wm) {
+        return Ok(());
+    }
+
+    let raw_slice = if matches!(cfg.storage.format, StorageFormat::Both | StorageFormat::Raw) {
+        vec![serde_json::to_string(doc)?]
+    } else {
+        Vec::new()
+    };
+    append_atif_steps(repo_root, cfg, wm, delta_steps, &raw_slice, None)
 }
 
 fn sync_main_transcript(

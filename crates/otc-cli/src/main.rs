@@ -152,6 +152,11 @@ enum TargetArg {
     Claude,
     Antigravity,
     Codex,
+    Opencode,
+    Pi,
+    GeminiCli,
+    Cursor,
+    Copilot,
     All,
 }
 
@@ -161,6 +166,11 @@ impl From<TargetArg> for InstallTarget {
             TargetArg::Claude => Self::Claude,
             TargetArg::Antigravity => Self::Antigravity,
             TargetArg::Codex => Self::Codex,
+            TargetArg::Opencode => Self::OpenCode,
+            TargetArg::Pi => Self::Pi,
+            TargetArg::GeminiCli => Self::GeminiCli,
+            TargetArg::Cursor => Self::Cursor,
+            TargetArg::Copilot => Self::Copilot,
             TargetArg::All => Self::All,
         }
     }
@@ -448,5 +458,25 @@ fn print_install_instructions(target: TargetArg, scope: ScopeArg, dry_run: bool,
         println!("  Codex CLI:");
         println!("    # Add .agents/plugins/marketplace.json or install from {repo_url}");
         println!("    # Then open /plugins inside Codex CLI and explicitly Trust the hooks.");
+    }
+    if matches!(target, TargetArg::Opencode | TargetArg::All) {
+        println!("  OpenCode:");
+        println!("    # Installed OpenCode v2 plugin is auto-loaded from plugins/open-the-closed/");
+    }
+    if matches!(target, TargetArg::Pi | TargetArg::All) {
+        println!("  Pi (pi-coding-agent):");
+        println!("    # Installed TS extension is auto-loaded from extensions/open-the-closed.ts");
+    }
+    if matches!(target, TargetArg::GeminiCli | TargetArg::All) {
+        println!("  Gemini CLI:");
+        println!("    # Hooks merged into settings.json (or install plugins/gemini-cli extension)");
+    }
+    if matches!(target, TargetArg::Cursor | TargetArg::All) {
+        println!("  Cursor:");
+        println!("    # Hooks merged into .cursor/hooks.json or ~/.cursor/hooks.json");
+    }
+    if matches!(target, TargetArg::Copilot | TargetArg::All) {
+        println!("  GitHub Copilot CLI:");
+        println!("    # Hooks written to .github/hooks/open-the-closed.json or ~/.copilot/hooks/open-the-closed.json");
     }
 }

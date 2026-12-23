@@ -29,6 +29,8 @@ jobs:
           node-version: "22"
       - name: Test npm wrapper
         run: node --test npm/open-the-closed/test/wrapper.test.mjs
+      - name: Syntax-check OpenCode plugin
+        run: node --check plugins/opencode/index.js
 
   validate-manifests:
     runs-on: ubuntu-latest
@@ -51,6 +53,12 @@ jobs:
               "plugins/codex/plugin.json",
               "plugins/codex/.codex-plugin/plugin.json",
               "plugins/codex/hooks/hooks.json",
+              "plugins/opencode/package.json",
+              "plugins/pi/package.json",
+              "plugins/gemini-cli/gemini-extension.json",
+              "plugins/gemini-cli/hooks/hooks.json",
+              "plugins/cursor/hooks.json",
+              "plugins/copilot/hooks.json",
               "schemas/config.schema.json",
               "schemas/meta.schema.json",
               "schemas/dataset.schema.json",

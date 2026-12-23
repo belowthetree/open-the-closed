@@ -35,6 +35,11 @@ pub fn run_doctor(repo_root: Option<&Path>) -> Vec<DiagnosticItem> {
         ("Claude Code CLI", "claude"),
         ("Antigravity CLI", "agy"),
         ("Codex CLI", "codex"),
+        ("OpenCode CLI", "opencode"),
+        ("Pi CLI", "pi"),
+        ("Gemini CLI", "gemini"),
+        ("Cursor CLI", "cursor"),
+        ("GitHub Copilot CLI", "copilot"),
     ] {
         let present = which_exists(bin);
         items.push(DiagnosticItem {

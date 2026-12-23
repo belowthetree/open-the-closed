@@ -5,7 +5,7 @@
 
 [English](../../README.md) | [简体中文](./README.zh-CN.md) | [日本語](./README.ja.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português](./README.pt-BR.md) | **Русский**
 
-`open-the-closed` (`otc`) — единый набор плагинов для **Claude Code**, **Google Antigravity** и **OpenAI Codex CLI**. Он автоматически очищает траектории диалогов с ИИ-агентами — включая рассуждения, вызовы инструментов, их результаты, графы субагентов и контекст Git — и сохраняет их в формате **ATIF v2.0** в каталоге `.trajectories/` репозитория (или в изолированной orphan-ветке `trajectories`), предоставляя качественные и юридически чистые данные для открытого ИИ.
+`open-the-closed` (`otc`) — единый набор плагинов для **Claude Code**, **Google Antigravity**, **OpenAI Codex CLI**, **OpenCode**, **Pi (`pi-coding-agent`)**, **Gemini CLI**, **Cursor** и **GitHub Copilot CLI**. Он автоматически очищает траектории диалогов с ИИ-агентами — включая рассуждения, вызовы инструментов, их результаты, графы субагентов и контекст Git — и сохраняет их в формате **ATIF v2.0** в каталоге `.trajectories/` репозитория (или в изолированной orphan-ветке `trajectories`), предоставляя качественные и юридически чистые данные для открытого ИИ.
 
 ## Ключевые возможности
 
@@ -22,6 +22,11 @@
 | **Claude Code** | `plugins/claude-code/` | `SessionStart`, асинхронный `Stop`, `SubagentStop`, `PreCompact`, `SessionEnd` |
 | **Google Antigravity** | `plugins/antigravity/` | Корневой `hooks.json` (`SessionStart`, `PostToolUse` для `invoke_subagent`, `Stop`) + обнаружение `transcript_full.jsonl` |
 | **OpenAI Codex CLI** | `plugins/codex/` | `SessionStart`, `Stop`, `SubagentStop`, `PreCompact`, `SessionEnd` с коротким таймаутом (подтвердите доверие хукам в `/plugins`) |
+| **OpenCode** | `plugins/opencode/` | ESM-плагин (`session.idle`, `session.execution.succeeded`, `session.compacted`) + экспорт снимков |
+| **Pi (`pi-coding-agent`)** | `plugins/pi/` | TS-расширение (`agent_end`, `session_before_compact`, `session_shutdown`) + парсер древовидного JSONL |
+| **Gemini CLI** | `plugins/gemini-cli/` | `SessionStart`, `AfterAgent`, `PreCompress`, `SessionEnd` + парсер JSON/JSONL |
+| **Cursor** | `plugins/cursor/` | `hooks.json` (`sessionStart`, `stop`, `subagentStop`, `preCompact`, `sessionEnd`) + парсер JSONL |
+| **GitHub Copilot CLI** | `plugins/copilot/` | Кроссплатформенные хуки `bash`/`powershell` (`sessionStart`, `agentStop`, `sessionEnd`) + `events.jsonl` |
 
 ## Установка
 

@@ -5,7 +5,7 @@
 
 [English](../../README.md) | [简体中文](./README.zh-CN.md) | **日本語** | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português](./README.pt-BR.md) | [Русский](./README.ru.md)
 
-`open-the-closed`（略称 `otc`）は、**Claude Code**、**Google Antigravity**、**OpenAI Codex CLI** 向けの統合プラグインスイートです。推論トレース、ツール呼び出し、ツール出力、サブエージェントの関連グラフ、Git コンテキストを含む AI コーディングの会話軌跡を自動でサニタイズし、**ATIF v2.0** 形式でリポジトリの `.trajectories/` ディレクトリ（または独立した `trajectories` オーファンブランチ）へ保存します。これにより、オープンソース AI 向けに高品質で適切にライセンスされた実務ソフトウェア開発の軌跡データを提供します。
+`open-the-closed`（略称 `otc`）は、**Claude Code**、**Google Antigravity**、**OpenAI Codex CLI**、**OpenCode**、**Pi（`pi-coding-agent`）**、**Gemini CLI**、**Cursor**、**GitHub Copilot CLI** 向けの統合プラグインスイートです。推論トレース、ツール呼び出し、ツール出力、サブエージェントの関連グラフ、Git コンテキストを含む AI コーディングの会話軌跡を自動でサニタイズし、**ATIF v2.0** 形式でリポジトリの `.trajectories/` ディレクトリ（または独立した `trajectories` オーファンブランチ）へ保存します。これにより、オープンソース AI 向けに高品質で適切にライセンスされた実務ソフトウェア開発の軌跡データを提供します。
 
 ## 主な特徴
 
@@ -22,6 +22,11 @@
 | **Claude Code** | `plugins/claude-code/` | `SessionStart`、非同期 `Stop`、`SubagentStop`、`PreCompact`、`SessionEnd` |
 | **Google Antigravity** | `plugins/antigravity/` | ルート `hooks.json`（`SessionStart`、`invoke_subagent` 対象の `PostToolUse`、`Stop`）+ `transcript_full.jsonl` 自動検出 |
 | **OpenAI Codex CLI** | `plugins/codex/` | `SessionStart`、`Stop`、`SubagentStop`、`PreCompact`、短タイムアウト `SessionEnd`（`/plugins` でフックを Trust してください） |
+| **OpenCode** | `plugins/opencode/` | ESM プラグイン（`session.idle`、`session.execution.succeeded`、`session.compacted`）+ スナップショット出力 |
+| **Pi（`pi-coding-agent`）** | `plugins/pi/` | TS 拡張（`agent_end`、`session_before_compact`、`session_shutdown`）+ ツリー JSONL 解析 |
+| **Gemini CLI** | `plugins/gemini-cli/` | `SessionStart`、`AfterAgent`、`PreCompress`、`SessionEnd` + JSON/JSONL 解析 |
+| **Cursor** | `plugins/cursor/` | `hooks.json`（`sessionStart`、`stop`、`subagentStop`、`preCompact`、`sessionEnd`）+ JSONL 解析 |
+| **GitHub Copilot CLI** | `plugins/copilot/` | クロスプラットフォーム `bash`/`powershell` フック（`sessionStart`、`agentStop`、`sessionEnd`）+ `events.jsonl` 解析 |
 
 ## インストール
 

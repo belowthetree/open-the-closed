@@ -7,7 +7,7 @@ use anyhow::{bail, Result};
 use otc_adapters::Platform;
 use serde_json::Value;
 
-use crate::pipeline::{load_or_auto_init_config, sync_transcript_file};
+use crate::pipeline::{load_or_auto_init_config, sync_snapshot_value, sync_transcript_file};
 
 #[derive(Debug, Default)]
 pub struct SyncSummary {
@@ -52,10 +52,17 @@ pub fn sync_repo_sessions(
         return Ok(summary);
     };
 
-    let targets = [Platform::Claude, Platform::Antigravity, Platform::Codex];
-    for plat in targets {
+    let targets = Platform::ALL;
+    for &plat in targets {
         if platform_filter.is_some_and(|f| f != plat) || !cfg.platforms.is_enabled(plat) {
             continue;
+        }
+        if plat == Platform::OpenCode {
+            if let Some((scanned, synced)) = sync_opencode_via_cli(repo_root, &cfg) {
+                summary.scanned_files += scanned;
+                summary.synced_sessions += synced;
+                continue;
+            }
         }
         let candidates = discover_candidate_logs(&home, plat);
         for (session_id, log_path) in candidates {
@@ -75,6 +82,57 @@ pub fn sync_repo_sessions(
     }
 
     Ok(summary)
+}
+
+fn run_opencode_cli(repo_root: &Path, args: &[&str]) -> Option<std::process::Output> {
+    let candidates: &[&str] = if cfg!(windows) {
+        &["opencode.cmd", "opencode"]
+    } else {
+        &["opencode"]
+    };
+    for bin in candidates {
+        if let Ok(out) = std::process::Command::new(bin)
+            .current_dir(repo_root)
+            .env("OTC_OPENCODE_SUBPROCESS", "1")
+            .args(args)
+            .output()
+        {
+            if out.status.success() {
+                return Some(out);
+            }
+        }
+    }
+    None
+}
+
+fn sync_opencode_via_cli(
+    repo_root: &Path,
+    cfg: &crate::config::OtcConfig,
+) -> Option<(usize, usize)> {
+    let list_out = run_opencode_cli(repo_root, &["session", "list", "--format", "json"])?;
+    let items: Vec<Value> = serde_json::from_slice(&list_out.stdout).ok()?;
+    let mut scanned = 0usize;
+    let mut synced = 0usize;
+    for item in items {
+        let Some(id) = item
+            .get("id")
+            .or_else(|| item.get("sessionID"))
+            .and_then(Value::as_str)
+        else {
+            continue;
+        };
+        scanned += 1;
+        let Some(exp_out) = run_opencode_cli(repo_root, &["session", "export", id]) else {
+            continue;
+        };
+        let Ok(doc) = serde_json::from_slice::<Value>(&exp_out.stdout) else {
+            continue;
+        };
+        if sync_snapshot_value(repo_root, cfg, Platform::OpenCode, id, &doc).unwrap_or(false) {
+            synced += 1;
+        }
+    }
+    Some((scanned, synced))
 }
 
 fn discover_candidate_logs(home: &Path, platform: Platform) -> Vec<(String, PathBuf)> {
@@ -121,11 +179,81 @@ fn discover_candidate_logs(home: &Path, platform: Platform) -> Vec<(String, Path
                 }
             }
         }
+        Platform::OpenCode => {
+            let mut roots = vec![home.join(".local").join("share").join("opencode").join("project")];
+            if let Some(appdata) = dirs::data_dir() {
+                roots.push(appdata.join("opencode").join("project"));
+            }
+            for root in roots {
+                walk_ext(&root, 6, &["json", "jsonl"], &mut |path| {
+                    if path.to_string_lossy().contains("storage") {
+                        let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+                        if !name.is_empty() {
+                            found.push((name.to_string(), path.to_path_buf()));
+                        }
+                    }
+                });
+            }
+        }
+        Platform::Pi => {
+            let root = home.join(".pi").join("agent").join("sessions");
+            walk_jsonl(&root, 3, &mut |path| {
+                let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+                if !name.is_empty() {
+                    found.push((name.to_string(), path.to_path_buf()));
+                }
+            });
+        }
+        Platform::GeminiCli => {
+            let root = home.join(".gemini").join("tmp");
+            walk_ext(&root, 4, &["json", "jsonl"], &mut |path| {
+                let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+                if name.starts_with("session-") {
+                    found.push((name.to_string(), path.to_path_buf()));
+                }
+            });
+        }
+        Platform::Cursor => {
+            let projects = home.join(".cursor").join("projects");
+            walk_jsonl(&projects, 4, &mut |path| {
+                if path.to_string_lossy().contains("agent-transcripts") {
+                    let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+                    if !name.is_empty() {
+                        found.push((name.to_string(), path.to_path_buf()));
+                    }
+                }
+            });
+            let chats = home.join(".cursor").join("chats");
+            walk_jsonl(&chats, 3, &mut |path| {
+                let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+                if !name.is_empty() {
+                    found.push((name.to_string(), path.to_path_buf()));
+                }
+            });
+        }
+        Platform::Copilot => {
+            let root = home.join(".copilot").join("session-state");
+            let Ok(entries) = fs::read_dir(&root) else {
+                return found;
+            };
+            for entry in entries.flatten() {
+                let dir = entry.path();
+                let events = dir.join("events.jsonl");
+                if events.is_file() {
+                    let id = entry.file_name().to_string_lossy().into_owned();
+                    found.push((id, events));
+                }
+            }
+        }
     }
     found
 }
 
 fn walk_jsonl(dir: &Path, max_depth: usize, cb: &mut impl FnMut(&Path)) {
+    walk_ext(dir, max_depth, &["jsonl"], cb);
+}
+
+fn walk_ext(dir: &Path, max_depth: usize, exts: &[&str], cb: &mut impl FnMut(&Path)) {
     if max_depth == 0 || !dir.is_dir() {
         return;
     }
@@ -135,8 +263,12 @@ fn walk_jsonl(dir: &Path, max_depth: usize, cb: &mut impl FnMut(&Path)) {
     for entry in entries.flatten() {
         let p = entry.path();
         if p.is_dir() {
-            walk_jsonl(&p, max_depth - 1, cb);
-        } else if p.extension().and_then(|s| s.to_str()) == Some("jsonl") {
+            walk_ext(&p, max_depth - 1, exts, cb);
+        } else if p
+            .extension()
+            .and_then(|s| s.to_str())
+            .is_some_and(|e| exts.iter().any(|want| e.eq_ignore_ascii_case(want)))
+        {
             cb(&p);
         }
     }
@@ -144,6 +276,14 @@ fn walk_jsonl(dir: &Path, max_depth: usize, cb: &mut impl FnMut(&Path)) {
 
 fn transcript_belongs_to_repo(log_path: &Path, repo_root: &Path) -> bool {
     let target = normalize_path_cmp(repo_root);
+    // Copilot CLI stores session cwd cleanly in sibling workspace.yaml.
+    if let Some(ws_yaml) = log_path.parent().map(|d| d.join("workspace.yaml")) {
+        if let Ok(yaml_text) = fs::read_to_string(ws_yaml) {
+            if fold_slashes_for_cmp(&yaml_text).contains(&target) {
+                return true;
+            }
+        }
+    }
     let Ok(file) = File::open(log_path) else {
         return false;
     };

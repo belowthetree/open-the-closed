@@ -5,7 +5,7 @@
 
 [English](../../README.md) | [简体中文](./README.zh-CN.md) | [日本語](./README.ja.md) | [한국어](./README.ko.md) | **Español** | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português](./README.pt-BR.md) | [Русский](./README.ru.md)
 
-`open-the-closed` (`otc`) es un conjunto unificado de plugins para **Claude Code**, **Google Antigravity** y **OpenAI Codex CLI**. Desinfecta automáticamente las trayectorias de conversación de programación con IA—incluyendo trazas de razonamiento, llamadas a herramientas, resultados, grafos de subagentes y contexto Git—y las guarda en formato **ATIF v2.0** dentro del directorio `.trajectories/` del repositorio (o en una rama huérfana `trajectories`), ofreciendo datos de alta calidad y con licencia clara para la IA de código abierto.
+`open-the-closed` (`otc`) es un conjunto unificado de plugins para **Claude Code**, **Google Antigravity**, **OpenAI Codex CLI**, **OpenCode**, **Pi (`pi-coding-agent`)**, **Gemini CLI**, **Cursor** y **GitHub Copilot CLI**. Desinfecta automáticamente las trayectorias de conversación de programación con IA—incluyendo trazas de razonamiento, llamadas a herramientas, resultados, grafos de subagentes y contexto Git—y las guarda en formato **ATIF v2.0** dentro del directorio `.trajectories/` del repositorio (o en una rama huérfana `trajectories`), ofreciendo datos de alta calidad y con licencia clara para la IA de código abierto.
 
 ## Características principales
 
@@ -22,6 +22,11 @@
 | **Claude Code** | `plugins/claude-code/` | `SessionStart`, `Stop` asíncrono, `SubagentStop`, `PreCompact`, `SessionEnd` |
 | **Google Antigravity** | `plugins/antigravity/` | `hooks.json` en la raíz (`SessionStart`, `PostToolUse` para `invoke_subagent`, `Stop`) + detección de `transcript_full.jsonl` |
 | **OpenAI Codex CLI** | `plugins/codex/` | `SessionStart`, `Stop`, `SubagentStop`, `PreCompact`, `SessionEnd` con timeout corto (recuerda confiar en los hooks en `/plugins`) |
+| **OpenCode** | `plugins/opencode/` | Plugin ESM (`session.idle`, `session.execution.succeeded`, `session.compacted`) + exportación de instantáneas |
+| **Pi (`pi-coding-agent`)** | `plugins/pi/` | Extensión TS (`agent_end`, `session_before_compact`, `session_shutdown`) + JSONL en árbol |
+| **Gemini CLI** | `plugins/gemini-cli/` | `SessionStart`, `AfterAgent`, `PreCompress`, `SessionEnd` + analizador JSON/JSONL |
+| **Cursor** | `plugins/cursor/` | `hooks.json` (`sessionStart`, `stop`, `subagentStop`, `preCompact`, `sessionEnd`) + analizador JSONL |
+| **GitHub Copilot CLI** | `plugins/copilot/` | Hooks multiplataforma `bash`/`powershell` (`sessionStart`, `agentStop`, `sessionEnd`) + `events.jsonl` |
 
 ## Instalación
 

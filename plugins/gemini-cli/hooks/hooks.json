@@ -1,0 +1,56 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "name": "open-the-closed",
+            "type": "command",
+            "command": "otc hook --platform gemini-cli --event SessionStart",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "AfterAgent": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "name": "open-the-closed",
+            "type": "command",
+            "command": "otc hook --platform gemini-cli --event AfterAgent",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreCompress": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "name": "open-the-closed",
+            "type": "command",
+            "command": "otc hook --platform gemini-cli --event PreCompress",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "name": "open-the-closed",
+            "type": "command",
+            "command": "otc hook --platform gemini-cli --event SessionEnd",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

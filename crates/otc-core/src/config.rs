@@ -47,6 +47,16 @@ pub struct PlatformsConfig {
     pub antigravity: PlatformToggle,
     #[serde(default)]
     pub codex: PlatformToggle,
+    #[serde(default)]
+    pub opencode: PlatformToggle,
+    #[serde(default)]
+    pub pi: PlatformToggle,
+    #[serde(rename = "gemini-cli", default)]
+    pub gemini_cli: PlatformToggle,
+    #[serde(default)]
+    pub cursor: PlatformToggle,
+    #[serde(default)]
+    pub copilot: PlatformToggle,
 }
 
 impl PlatformsConfig {
@@ -55,6 +65,11 @@ impl PlatformsConfig {
             Platform::Claude => self.claude_code.enabled,
             Platform::Antigravity => self.antigravity.enabled,
             Platform::Codex => self.codex.enabled,
+            Platform::OpenCode => self.opencode.enabled,
+            Platform::Pi => self.pi.enabled,
+            Platform::GeminiCli => self.gemini_cli.enabled,
+            Platform::Cursor => self.cursor.enabled,
+            Platform::Copilot => self.copilot.enabled,
         }
     }
 }

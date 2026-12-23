@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "command": "otc hook --platform cursor --event sessionStart"
+      }
+    ],
+    "stop": [
+      {
+        "command": "otc hook --platform cursor --event stop"
+      }
+    ],
+    "subagentStop": [
+      {
+        "command": "otc hook --platform cursor --event subagentStop"
+      }
+    ],
+    "preCompact": [
+      {
+        "command": "otc hook --platform cursor --event preCompact"
+      }
+    ],
+    "sessionEnd": [
+      {
+        "command": "otc hook --platform cursor --event sessionEnd"
+      }
+    ]
+  }
+}

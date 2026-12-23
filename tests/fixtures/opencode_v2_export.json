@@ -1,0 +1,108 @@
+{
+  "info": {
+    "id": "ses_v2_example",
+    "projectID": "proj_example",
+    "model": {
+      "id": "mock-model",
+      "providerID": "mock",
+      "variant": "default"
+    },
+    "cost": 0,
+    "tokens": {
+      "input": 30,
+      "output": 18,
+      "reasoning": 0,
+      "cache": {
+        "read": 0,
+        "write": 0
+      }
+    },
+    "outcome": "succeeded",
+    "time": {
+      "created": 1798032350153,
+      "updated": 1798032351457,
+      "busy": 1798032350824,
+      "idle": 1798032351463
+    },
+    "title": "opencode-probe-ok",
+    "location": {
+      "directory": "/repo"
+    }
+  },
+  "messages": [
+    {
+      "id": "msg_u1",
+      "time": {
+        "created": 1798032350837
+      },
+      "text": "Reply with only: opencode-probe-ok",
+      "files": [],
+      "type": "user"
+    },
+    {
+      "id": "msg_s1",
+      "metadata": {
+        "notice": "restart"
+      },
+      "time": {
+        "created": 1798032350840
+      },
+      "text": "The server restarted while you were working.",
+      "description": "Continuing after restart",
+      "type": "synthetic"
+    },
+    {
+      "id": "msg_a1",
+      "time": {
+        "created": 1798032350861,
+        "firstToken": 1798032351194,
+        "streamed": 1798032351201,
+        "completed": 1798032351457
+      },
+      "type": "assistant",
+      "agent": "build",
+      "model": {
+        "id": "mock-model",
+        "providerID": "mock",
+        "variant": "default"
+      },
+      "content": [
+        {
+          "type": "reasoning",
+          "text": "Thinking through the request.",
+          "native": {
+            "reasoningField": "reasoning_content"
+          },
+          "time": {
+            "created": 1798032351196,
+            "completed": 1798032351199
+          }
+        },
+        {
+          "type": "text",
+          "text": "opencode-probe-ok"
+        }
+      ],
+      "finish": "stop",
+      "rawFinish": "stop",
+      "cost": 0,
+      "tokens": {
+        "input": 15,
+        "output": 9,
+        "reasoning": 0,
+        "cache": {
+          "read": 0,
+          "write": 0
+        }
+      }
+    },
+    {
+      "id": "msg_idle1",
+      "time": {
+        "created": 1798032351463
+      },
+      "type": "idle",
+      "outcome": "succeeded"
+    }
+  ]
+}

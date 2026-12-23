@@ -13,7 +13,12 @@
       "properties": {
         "claude-code": { "$ref": "#/$defs/platformToggle" },
         "antigravity": { "$ref": "#/$defs/platformToggle" },
-        "codex": { "$ref": "#/$defs/platformToggle" }
+        "codex": { "$ref": "#/$defs/platformToggle" },
+        "opencode": { "$ref": "#/$defs/platformToggle" },
+        "pi": { "$ref": "#/$defs/platformToggle" },
+        "gemini-cli": { "$ref": "#/$defs/platformToggle" },
+        "cursor": { "$ref": "#/$defs/platformToggle" },
+        "copilot": { "$ref": "#/$defs/platformToggle" }
       }
     },
     "storage": {

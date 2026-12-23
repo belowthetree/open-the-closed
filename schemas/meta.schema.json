@@ -17,7 +17,10 @@
   "properties": {
     "schema_version": { "type": "string" },
     "session_id": { "type": "string" },
-    "platform": { "type": "string", "enum": ["claude-code", "antigravity", "codex"] },
+    "platform": {
+      "type": "string",
+      "enum": ["claude-code", "antigravity", "codex", "opencode", "pi", "gemini-cli", "cursor", "copilot"]
+    },
     "platform_version": { "type": ["string", "null"] },
     "otc_version": { "type": "string" },
     "models_used": { "type": "array", "items": { "type": "string" } },

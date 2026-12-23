@@ -22,6 +22,8 @@ pub struct Watermark {
     pub byte_offset: u64,
     #[serde(default)]
     pub line_count: u64,
+    #[serde(default)]
+    pub snapshot_step_count: usize,
     #[serde(default = "default_next_step")]
     pub next_step_id: u64,
     pub session_rel_dir: String,
@@ -103,6 +105,7 @@ impl Watermark {
             source_path: None,
             byte_offset: 0,
             line_count: 0,
+            snapshot_step_count: 0,
             next_step_id: 1,
             session_rel_dir: rel_dir,
             created_at: iso.clone(),

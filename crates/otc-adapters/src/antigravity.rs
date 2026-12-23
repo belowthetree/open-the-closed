@@ -56,6 +56,7 @@ pub fn parse_hook_payload(val: &Value, event_override: Option<&str>) -> Result<N
             .get("transcriptPath")
             .and_then(Value::as_str)
             .map(PathBuf::from),
+        inline_transcript: None,
         agent_id: None,
         agent_transcript_path: None,
         model_name: val.get("modelName").and_then(Value::as_str).map(String::from),

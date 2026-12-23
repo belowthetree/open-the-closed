@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "bash": "otc hook --platform copilot --event sessionStart",
+        "powershell": "otc hook --platform copilot --event sessionStart",
+        "timeoutSec": 5
+      }
+    ],
+    "agentStop": [
+      {
+        "type": "command",
+        "bash": "otc hook --platform copilot --event agentStop",
+        "powershell": "otc hook --platform copilot --event agentStop",
+        "timeoutSec": 10
+      }
+    ],
+    "sessionEnd": [
+      {
+        "type": "command",
+        "bash": "otc hook --platform copilot --event sessionEnd",
+        "powershell": "otc hook --platform copilot --event sessionEnd",
+        "timeoutSec": 5
+      }
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "@open-the-closed/pi-extension",
+  "version": "0.1.0",
+  "main": "index.ts",
+  "description": "pi-coding-agent extension that incrementally archives tree JSONL sessions via otc.",
+  "license": "MIT",
+  "repository": "https://github.com/belowthetree/open-the-closed"
+}

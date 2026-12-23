@@ -5,7 +5,7 @@
 
 [English](../../README.md) | **简体中文** | [日本語](./README.ja.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português](./README.pt-BR.md) | [Русский](./README.ru.md)
 
-`open-the-closed`（简称 `otc`）是面向 **Claude Code**、**Google Antigravity** 与 **OpenAI Codex CLI** 的统一插件套件。它会自动将授权开源仓库中的 AI 编码对话轨迹（含推理过程、工具调用、工具结果、子 Agent 协作与 Git 工程上下文）经四层安全脱敏并标准化为 **ATIF v2.0** 格式后保存到仓库的 `.trajectories/` 目录（或独立的 `trajectories` 孤儿分支），为开源 AI 提供高质量、合法授权的真实软件工程 Agent 轨迹数据。
+`open-the-closed`（简称 `otc`）是面向 **Claude Code**、**Google Antigravity**、**OpenAI Codex CLI**、**OpenCode**、**Pi（`pi-coding-agent`）**、**Gemini CLI**、**Cursor** 与 **GitHub Copilot CLI** 的统一插件套件。它会自动将授权开源仓库中的 AI 编码对话轨迹（含推理过程、工具调用、工具结果、子 Agent 协作与 Git 工程上下文）经四层安全脱敏并标准化为 **ATIF v2.0** 格式后保存到仓库的 `.trajectories/` 目录（或独立的 `trajectories` 孤儿分支），为开源 AI 提供高质量、合法授权的真实软件工程 Agent 轨迹数据。
 
 ## 核心特性
 
@@ -22,6 +22,11 @@
 | **Claude Code** | `plugins/claude-code/` | `SessionStart`、异步 `Stop`、`SubagentStop`、`PreCompact`、`SessionEnd` |
 | **Google Antigravity** | `plugins/antigravity/` | 根目录 `hooks.json`（`SessionStart`、针对 `invoke_subagent` 的 `PostToolUse`、`Stop`）+ 自动探测 `transcript_full.jsonl` |
 | **OpenAI Codex CLI** | `plugins/codex/` | `SessionStart`、`Stop`、`SubagentStop`、`PreCompact`、短超时 `SessionEnd`（需在 `/plugins` 中手动 Trust Hook） |
+| **OpenCode** | `plugins/opencode/` | ESM 插件（`session.idle`、`session.execution.succeeded`、`session.compacted`）+ JSON 快照导出 |
+| **Pi（`pi-coding-agent`）** | `plugins/pi/` | TS 扩展（`agent_end`、`session_before_compact`、`session_shutdown`）+ 树状 JSONL 解析 |
+| **Gemini CLI** | `plugins/gemini-cli/` | `SessionStart`、`AfterAgent`、`PreCompress`、`SessionEnd` + JSON/JSONL 解析 |
+| **Cursor** | `plugins/cursor/` | `hooks.json`（`sessionStart`、`stop`、`subagentStop`、`preCompact`、`sessionEnd`）+ JSONL 解析 |
+| **GitHub Copilot CLI** | `plugins/copilot/` | 跨平台 `bash`/`powershell` Hooks（`sessionStart`、`agentStop`、`sessionEnd`）+ `events.jsonl` 解析 |
 
 ## 安装方式
 

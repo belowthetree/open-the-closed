@@ -5,7 +5,7 @@
 
 [English](../../README.md) | [简体中文](./README.zh-CN.md) | [日本語](./README.ja.md) | **한국어** | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português](./README.pt-BR.md) | [Русский](./README.ru.md)
 
-`open-the-closed`(`otc`)는 **Claude Code**, **Google Antigravity**, **OpenAI Codex CLI**를 위한 통합 플러그인 스위트입니다. 추론 과정, 도구 호출, 도구 출력, 서브에이전트 그래프, Git 컨텍스트가 포함된 AI 코딩 대화 궤적(trajectory)을 자동으로 마스킹하고 **ATIF v2.0** 형식으로 저장소의 `.trajectories/` 디렉터리(또는 독립된 `trajectories` 고아 브랜치)에 기록하여, 오픈소스 AI를 위한 고품질·적법 라이선스의 소프트웨어 엔지니어링 궤적 데이터를 제공합니다.
+`open-the-closed`(`otc`)는 **Claude Code**, **Google Antigravity**, **OpenAI Codex CLI**, **OpenCode**, **Pi(`pi-coding-agent`)**, **Gemini CLI**, **Cursor**, **GitHub Copilot CLI**를 위한 통합 플러그인 스위트입니다. 추론 과정, 도구 호출, 도구 출력, 서브에이전트 그래프, Git 컨텍스트가 포함된 AI 코딩 대화 궤적(trajectory)을 자동으로 마스킹하고 **ATIF v2.0** 형식으로 저장소의 `.trajectories/` 디렉터리(또는 독립된 `trajectories` 고아 브랜치)에 기록하여, 오픈소스 AI를 위한 고품질·적법 라이선스의 소프트웨어 엔지니어링 궤적 데이터를 제공합니다.
 
 ## 주요 기능
 
@@ -22,6 +22,11 @@
 | **Claude Code** | `plugins/claude-code/` | `SessionStart`, 비동기 `Stop`, `SubagentStop`, `PreCompact`, `SessionEnd` |
 | **Google Antigravity** | `plugins/antigravity/` | 루트 `hooks.json`(`SessionStart`, `invoke_subagent`용 `PostToolUse`, `Stop`) + `transcript_full.jsonl` 자동 탐색 |
 | **OpenAI Codex CLI** | `plugins/codex/` | `SessionStart`, `Stop`, `SubagentStop`, `PreCompact`, 짧은 타임아웃 `SessionEnd`(`/plugins`에서 훅을 Trust해야 함) |
+| **OpenCode** | `plugins/opencode/` | ESM 플러그인(`session.idle`, `session.execution.succeeded`, `session.compacted`) + 스냅샷 내보내기 |
+| **Pi(`pi-coding-agent`)** | `plugins/pi/` | TS 확장(`agent_end`, `session_before_compact`, `session_shutdown`) + 트리 JSONL 파서 |
+| **Gemini CLI** | `plugins/gemini-cli/` | `SessionStart`, `AfterAgent`, `PreCompress`, `SessionEnd` + JSON/JSONL 파서 |
+| **Cursor** | `plugins/cursor/` | `hooks.json`(`sessionStart`, `stop`, `subagentStop`, `preCompact`, `sessionEnd`) + JSONL 파서 |
+| **GitHub Copilot CLI** | `plugins/copilot/` | 크로스 플랫폼 `bash`/`powershell` 훅(`sessionStart`, `agentStop`, `sessionEnd`) + `events.jsonl` 파서 |
 
 ## 설치 방법
 

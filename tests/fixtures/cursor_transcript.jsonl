@@ -1,0 +1,4 @@
+{"role":"user","timestamp":"2026-12-23T04:00:00Z","message":{"content":[{"type":"text","text":"Audit file"}]}}
+{"role":"assistant","timestamp":"2026-12-23T04:00:01Z","message":{"model":"claude-sonnet-4","content":[{"type":"thinking","thinking":"Reading config."},{"type":"text","text":"Checking."},{"type":"tool_use","id":"ct1","name":"Read","input":{"file_path":"Cargo.toml"}}]}}
+{"role":"user","timestamp":"2026-12-23T04:00:02Z","message":{"content":[{"type":"tool_result","tool_use_id":"ct1","content":"[workspace]"}]}}
+{"type":"custom_cursor_event","timestamp":"2026-12-23T04:00:03Z","note":"kept"}
