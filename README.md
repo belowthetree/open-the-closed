@@ -3,19 +3,29 @@
 [![CI](https://github.com/belowthetree/open-the-closed/actions/workflows/ci.yml/badge.svg)](https://github.com/belowthetree/open-the-closed/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-`open-the-closed`（简称 `otc`）是面向 **Claude Code**、**Google Antigravity** 与 **OpenAI Codex CLI** 的统一插件套件。它将授权开源仓库中的 AI 编码对话轨迹（含推理过程、工具调用、工具结果、子 Agent 协作与 Git 工程上下文）经四层安全脱敏与 **ATIF v2.0** 标准化后自动保存到仓库的 `.trajectories/` 目录（或独立 `trajectories` 孤儿分支），为开源 AI 公司与研究机构提供高质量、合法授权的真实软件工程 Agent 轨迹数据。
+**English** | [简体中文](./docs/i18n/README.zh-CN.md) | [日本語](./docs/i18n/README.ja.md) | [한국어](./docs/i18n/README.ko.md) | [Español](./docs/i18n/README.es.md) | [Français](./docs/i18n/README.fr.md) | [Deutsch](./docs/i18n/README.de.md) | [Português](./docs/i18n/README.pt-BR.md) | [Русский](./docs/i18n/README.ru.md)
 
-## 核心特性
+`open-the-closed` (`otc`) is a unified plugin suite for **Claude Code**, **Google Antigravity**, and **OpenAI Codex CLI**. It automatically sanitizes AI coding conversation trajectories—including reasoning traces, tool calls, tool outputs, subagent graphs, and Git context—and saves them as **ATIF v2.0** inside the repository's `.trajectories/` directory (or an isolated `trajectories` orphan branch), providing high-quality, properly licensed software engineering agent trajectories for open-source AI.
 
-- **显式启用、零误泄露**：仅在存在 `.trajectories/config.json` 且 `"enabled": true` 的仓库中自动采集；落盘前强制执行四层脱敏管线。
-- **三端薄适配 + Rust 单二进制内核**：纯 Rust 零依赖单二进制（LTO + strip），低冷启动延迟，兼容 Antigravity 同步 Hook 与 Codex `1–3s` `SessionEnd` 超时。
-- **开放标准 ATIF v2.0**：默认仅输出 ATIF v2.0 流式 `trajectory.atif.jsonl`（默认保留 `thinking`），可按需切换为 `"both"` 同时保存脱敏原生 `raw.jsonl`。
-- **零合并冲突与三种 Git 工作流**：支持 `working-tree`（默认）、`auto-stage` 与无污染 `orphan-branch`（通过纯 Git plumbing 写入 `trajectories` 分支）。
-- **防自摄取死循环**：`otc init` 自动注入 `linguist-generated=true` 与 `.claudeignore`/`.codexignore`/`.geminiignore`/`.rgignore`/`.cursorignore`。
+## Key Features
 
-## 安装方式
+- **Opt-In First & Four-Layer Redaction**: Global hooks never write to uninitialized repositories. Capture runs only when `.trajectories/config.json` exists with `"enabled": true`, and every record passes through sensitive-file blocking, high-precision regex rules, Shannon-entropy heuristics, and path/IP/PII anonymization before touching disk.
+- **Single Rust Binary + Thin Native Adapters**: Zero-dependency Rust core (LTO + strip) with sub-50ms incremental sync latency—designed for Antigravity's synchronous hooks and Codex CLI's `1–3s` `SessionEnd` timeout.
+- **Open Standard ATIF v2.0**: Stores streaming `trajectory.atif.jsonl` by default (keeping `thinking` enabled by default), with optional `"both"` mode to archive redacted native `raw.jsonl`.
+- **Conflict-Free Git Storage & Three Workflows**: Per-session immutable directories avoid merge conflicts. Supports `working-tree` (default), `auto-stage`, and `orphan-branch` (writes to a `trajectories` branch via pure Git plumbing without dirtying `main`).
+- **Anti-Recursion & PR Hygiene**: `otc init` automatically configures `linguist-generated=true` and appends `.trajectories/` to `.claudeignore`, `.codexignore`, `.geminiignore`, `.rgignore`, and `.cursorignore` to prevent agents from re-ingesting old trajectories.
 
-### 一键安装脚本（推荐，自动校验 SHA-256）
+## Supported Platforms
+
+| Platform | Plugin Directory | Capture Mechanism |
+| :--- | :--- | :--- |
+| **Claude Code** | `plugins/claude-code/` | `SessionStart`, async `Stop`, `SubagentStop`, `PreCompact`, `SessionEnd` |
+| **Google Antigravity** | `plugins/antigravity/` | Root `hooks.json` (`SessionStart`, `PostToolUse` for `invoke_subagent`, `Stop`) + `transcript_full.jsonl` discovery |
+| **OpenAI Codex CLI** | `plugins/codex/` | `SessionStart`, `Stop`, `SubagentStop`, `PreCompact`, short-timeout `SessionEnd` (remember to Trust hooks in `/plugins`) |
+
+## Installation
+
+### One-Line Installer (Recommended, SHA-256 Verified)
 
 ```bash
 # macOS / Linux
@@ -27,64 +37,66 @@ curl -fsSL https://raw.githubusercontent.com/belowthetree/open-the-closed/main/s
 irm https://raw.githubusercontent.com/belowthetree/open-the-closed/main/scripts/install.ps1 | iex
 ```
 
-### 通过 Cargo / 源码构建
+### Cargo / Build from Source
 
 ```bash
 cargo install --git https://github.com/belowthetree/open-the-closed.git otc-cli
-# 或本地构建
+# Or build locally
 cargo build --release --workspace
 ```
 
-### 通过 npm 包装器（零第三方依赖）
+### npm Wrapper (Zero Dependencies)
 
-包装器源码位于 [npm/open-the-closed/](./npm/open-the-closed/)，支持通过 `OTC_BINARY_PATH` 覆盖二进制路径或自动拉取 GitHub Release 对应平台包（发布至 npm registry 后可直接使用 `npm install -g open-the-closed`）。
+The zero-dependency npm wrapper lives in [npm/open-the-closed/](./npm/open-the-closed/). It supports overriding the binary via `OTC_BINARY_PATH` or fetching the matching GitHub Release archive with SHA-256 verification (once published to the npm registry, install with `npm install -g open-the-closed`).
 
-## 快速开始
+## Quick Start
 
 ```bash
-# 1. 为三端幂等安装生命周期 Hook（默认写入用户级配置，保留既有自定义 Hook）
+# 1. Idempotently install hooks for all three tools (preserves existing custom hooks)
 otc install --target all --scope user
 
-# 2. 诊断安装状态（含 Codex Trust Gate 提示）
+# 2. Verify installation, CLI availability, and Codex Trust Gate reminder
 otc doctor
 
-# 3. 在目标开源仓库显式启用轨迹采集
+# 3. Opt in your open-source repository
 cd /path/to/your-oss-repo
 otc init --license CC-BY-4.0 --mode atif --workflow working-tree
 
-# 4. 安装提交前敏感信息与 Schema 审计 Hook
+# 4. Preview or install the Git pre-commit secret & schema audit hook
 otc install --target all --scope workspace --git-hook --dry-run
 ```
 
-## CLI 命令总览
+## CLI Reference
 
-| 命令 | 说明 |
+| Command | Description |
 | :--- | :--- |
-| `otc init` | 初始化 `.trajectories/`、`DATASET.json`、`README.md`、`.gitattributes` 与防自摄取 ignore 文件（支持 `--license`、`--mode atif\|both\|raw`、`--workflow working-tree\|auto-stage\|orphan-branch`） |
-| `otc install` | 幂等、非破坏性写入三端 Hook 配置（支持 `--target`、`--scope`、`--absolute-bin`、`--print-only`、`--git-hook`、`--dry-run`） |
-| `otc uninstall` | 精准移除 `otc` 管理的 Hook 条目，完整保留既有配置与其他 Hook |
-| `otc hook` | 供三端生命周期 Hook 调用的统一入口（永远 fail-open 并输出合法协议 JSON） |
-| `otc sync` | 兜底扫描本机三端日志并补采归属当前仓库的会话（支持 `--platform`、`--since 7d`） |
-| `otc audit` | 扫描密钥泄露、ATIF v2.0 与 `meta.json`/`DATASET.json`（支持 `--staged`、`--strict`、`--format text\|json\|sarif`） |
-| `otc redact` | 使用最新脱敏规则原地二次脱敏历史会话（`--session <id>` 或 `--all`） |
-| `otc export` | 导出为 `hf-dataset`（`train.jsonl` + `sessions.jsonl`）或 `harbor` 目录（支持 `--filter-success`） |
-| `otc status` / `doctor` | 查看当前仓库状态或诊断二进制、CLI、Trust 提示与 ignore 文件 |
-| `otc pause` / `resume` | 临时暂停或恢复当前仓库采集（也可设置环境变量 `OTC_DISABLE=1`） |
+| `otc init` | Initialize `.trajectories/`, `DATASET.json`, `README.md`, `.gitattributes`, and search ignore files (`--license`, `--mode atif\|both\|raw`, `--workflow working-tree\|auto-stage\|orphan-branch`) |
+| `otc install` | Idempotently merge hook entries into Claude Code, Antigravity, and Codex configs (`--target`, `--scope`, `--absolute-bin`, `--print-only`, `--git-hook`, `--dry-run`) |
+| `otc uninstall` | Remove only `otc`-managed hook entries while preserving all existing settings and custom hooks |
+| `otc hook` | Unified lifecycle hook entrypoint invoked by host tools (always fails open with valid protocol stdout) |
+| `otc sync` | Backfill sessions belonging to the current repository from local logs (`--platform`, `--since 7d`) |
+| `otc audit` | Scan for leaked secrets, ATIF v2.0 validity, and `meta.json`/`DATASET.json` compliance (`--staged`, `--strict`, `--format text\|json\|sarif`) |
+| `otc redact` | Retroactively re-redact saved trajectories using the latest rules (`--session <id>` or `--all`) |
+| `otc export` | Export trajectories to `hf-dataset` (`train.jsonl` + `sessions.jsonl`) or `harbor` layout (`--filter-success`) |
+| `otc status` / `doctor` | Inspect repository capture status or diagnose binaries, CLIs, trust requirements, and ignore files |
+| `otc pause` / `resume` | Temporarily pause or resume capture for the current repository (or set `OTC_DISABLE=1`) |
 
-## 目标开源仓库 CI 审计模板
+## CI Audit Template
 
-可将 [templates/github-actions/otc-audit.yml](./templates/github-actions/otc-audit.yml) 复制到你的开源仓库 `.github/workflows/otc-audit.yml`，在每个包含 `.trajectories/**` 变更的 PR 上自动执行严格审计并上传 SARIF 报告。
+Copy [templates/github-actions/otc-audit.yml](./templates/github-actions/otc-audit.yml) into your open-source repository's `.github/workflows/otc-audit.yml` to run strict audits and upload SARIF reports on every PR touching `.trajectories/**`.
 
-## 文档与 Schema
+## Documentation & Schemas
 
-- 总入口：[docs/README.md](./docs/README.md)
-- 系统架构与路线图：[docs/architecture.md](./docs/architecture.md)
-- 三端插件与 Hook 适配规范：[docs/platform-adapters.md](./docs/platform-adapters.md)
-- 数据格式（ATIF v2.0）与存储规范：[docs/data-format-and-storage.md](./docs/data-format-and-storage.md)
-- 安全脱敏、隐私与开源合规：[docs/security-privacy-and-compliance.md](./docs/security-privacy-and-compliance.md)
-- JSON Schemas：[schemas/config.schema.json](./schemas/config.schema.json) · [schemas/meta.schema.json](./schemas/meta.schema.json) · [schemas/dataset.schema.json](./schemas/dataset.schema.json)
-- 贡献指南：[CONTRIBUTING.md](./CONTRIBUTING.md)
+> Detailed architecture design documents under `docs/` are currently written in Chinese.
+
+- Design docs index: [docs/README.md](./docs/README.md)
+- Architecture & roadmap: [docs/architecture.md](./docs/architecture.md)
+- Platform adapters specification: [docs/platform-adapters.md](./docs/platform-adapters.md)
+- Data format (ATIF v2.0) & Git storage: [docs/data-format-and-storage.md](./docs/data-format-and-storage.md)
+- Security, privacy & compliance: [docs/security-privacy-and-compliance.md](./docs/security-privacy-and-compliance.md)
+- JSON Schemas: [config.schema.json](./schemas/config.schema.json) · [meta.schema.json](./schemas/meta.schema.json) · [dataset.schema.json](./schemas/dataset.schema.json)
+- Contributing guide: [CONTRIBUTING.md](./CONTRIBUTING.md)
 
 ## License
 
-MIT — 见 [LICENSE](./LICENSE)。
+MIT — see [LICENSE](./LICENSE).
