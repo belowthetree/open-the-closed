@@ -1,0 +1,15 @@
+{
+  "name": "open-the-closed",
+  "description": "Plugins that sanitize and save AI coding agent trajectories into open-source repositories.",
+  "owner": {
+    "name": "belowthetree"
+  },
+  "plugins": [
+    {
+      "name": "open-the-closed",
+      "source": "./plugins/claude-code",
+      "description": "Capture and redact agent trajectories into .trajectories/ for open-source repositories.",
+      "version": "0.1.0"
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+{"timestamp":"2026-12-23T04:20:00Z","type":"session_meta","payload":{"id":"cdx-1","cwd":"/repo","model":"gpt-5"}}
+{"timestamp":"2026-12-23T04:20:01Z","type":"event_msg","payload":{"type":"UserPromptSubmit","text":"Check repo status"}}
+{"timestamp":"2026-12-23T04:20:02Z","type":"response_item","payload":{"type":"function_call","call_id":"call_1","name":"shell","arguments":"{\"command\":\"git status\"}"}}
+{"timestamp":"2026-12-23T04:20:03Z","type":"response_item","payload":{"type":"function_call_output","call_id":"call_1","output":"nothing to commit"}}
+{"timestamp":"2026-12-23T04:20:04Z","type":"future_unknown_event","payload":{"note":"preserve-me"}}

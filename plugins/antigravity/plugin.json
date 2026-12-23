@@ -1,0 +1,9 @@
+{
+  "name": "open-the-closed",
+  "version": "0.1.0",
+  "description": "Automatically sanitize and save Antigravity conversation trajectories into .trajectories/ for open-source repositories.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/belowthetree/open-the-closed"
+  }
+}

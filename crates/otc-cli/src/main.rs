@@ -1,0 +1,305 @@
+use std::fs;
+use std::io::{self, Read};
+use std::path::Path;
+use std::process::ExitCode;
+
+use anyhow::{bail, Result};
+use clap::{Parser, Subcommand, ValueEnum};
+use otc_adapters::{render_hook_stdout, Platform};
+use otc_core::audit::run_audit;
+use otc_core::config::{state_dir, StorageFormat, WorkflowMode};
+use otc_core::doctor::run_doctor;
+use otc_core::init::{init_repository, InitOptions};
+use otc_core::pipeline::handle_hook;
+use otc_core::status::get_status;
+use otc_core::sync::sync_repo_sessions;
+use otc_git::find_repo_root;
+
+#[derive(Parser)]
+#[command(
+    name = "otc",
+    version,
+    about = "Capture, sanitize, and store AI coding agent trajectories in .trajectories/"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    /// Initialize .trajectories/ and opt in the current repository
+    Init {
+        #[arg(long, default_value = "CC-BY-4.0")]
+        license: String,
+        #[arg(long, value_enum, default_value_t = ModeArg::Atif)]
+        mode: ModeArg,
+        #[arg(long, value_enum, default_value_t = WorkflowArg::WorkingTree)]
+        workflow: WorkflowArg,
+    },
+    /// Install native plugins/hooks for Claude Code, Antigravity, and Codex
+    Install {
+        #[arg(long, value_enum, default_value_t = TargetArg::All)]
+        target: TargetArg,
+        #[arg(long, value_enum, default_value_t = ScopeArg::User)]
+        scope: ScopeArg,
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Lifecycle hook entry point invoked by host agent tools (always fails open)
+    Hook {
+        #[arg(long)]
+        platform: String,
+        #[arg(long)]
+        event: Option<String>,
+    },
+    /// Scan local agent logs and backfill sessions belonging to this repository
+    Sync {
+        #[arg(long, default_value = "all")]
+        platform: String,
+    },
+    /// Audit .trajectories/ for secrets, ATIF v2.0 schema, and compliance manifests
+    Audit {
+        #[arg(long)]
+        staged: bool,
+        #[arg(long)]
+        strict: bool,
+        #[arg(long, value_enum, default_value_t = AuditFormatArg::Text)]
+        format: AuditFormatArg,
+    },
+    /// Show repository trajectory status
+    Status,
+    /// Diagnose otc binary, host CLIs, trust requirements, and repository config
+    Doctor,
+    /// Temporarily pause trajectory capture for this repository
+    Pause,
+    /// Resume trajectory capture for this repository
+    Resume,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum ModeArg {
+    Atif,
+    Both,
+    Raw,
+}
+
+impl From<ModeArg> for StorageFormat {
+    fn from(v: ModeArg) -> Self {
+        match v {
+            ModeArg::Atif => Self::Atif,
+            ModeArg::Both => Self::Both,
+            ModeArg::Raw => Self::Raw,
+        }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum WorkflowArg {
+    WorkingTree,
+    AutoStage,
+    OrphanBranch,
+}
+
+impl From<WorkflowArg> for WorkflowMode {
+    fn from(v: WorkflowArg) -> Self {
+        match v {
+            WorkflowArg::WorkingTree => Self::WorkingTree,
+            WorkflowArg::AutoStage => Self::AutoStage,
+            WorkflowArg::OrphanBranch => Self::OrphanBranch,
+        }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum TargetArg {
+    Claude,
+    Antigravity,
+    Codex,
+    All,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum ScopeArg {
+    User,
+    Workspace,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum AuditFormatArg {
+    Text,
+    Json,
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+
+    // Hook path must never emit errors or non-zero exit codes that disrupt host agent turns.
+    if let Commands::Hook { platform, event } = cli.command {
+        let mut stdin_buf = String::new();
+        let _ = io::stdin().read_to_string(&mut stdin_buf);
+        let plat = Platform::parse_flag(&platform).unwrap_or(Platform::Claude);
+        let out = std::panic::catch_unwind(|| handle_hook(plat, event.as_deref(), &stdin_buf))
+            .unwrap_or_else(|_| render_hook_stdout(plat, event.as_deref().unwrap_or("Stop")));
+        if !out.is_empty() {
+            println!("{out}");
+        }
+        return ExitCode::SUCCESS;
+    }
+
+    match run_non_hook(cli.command) {
+        Ok(code) => code,
+        Err(err) => {
+            eprintln!("error: {err:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run_non_hook(cmd: Commands) -> Result<ExitCode> {
+    let cwd = std::env::current_dir()?;
+    let repo_root = find_repo_root(&cwd).unwrap_or_else(|| cwd.clone());
+
+    match cmd {
+        Commands::Hook { .. } => unreachable!(),
+        Commands::Init {
+            license,
+            mode,
+            workflow,
+        } => {
+            let created = init_repository(
+                &repo_root,
+                &InitOptions {
+                    license,
+                    format: mode.into(),
+                    workflow: workflow.into(),
+                },
+            )?;
+            println!("Initialized open-the-closed in {}", repo_root.display());
+            if created.is_empty() {
+                println!("All configuration files already exist.");
+            } else {
+                for item in created {
+                    println!("  + {item}");
+                }
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Install {
+            target,
+            scope,
+            dry_run,
+        } => {
+            print_install_instructions(target, scope, dry_run, &repo_root);
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Sync { platform } => {
+            let filter = if platform.eq_ignore_ascii_case("all") {
+                None
+            } else {
+                match Platform::parse_flag(&platform) {
+                    Some(p) => Some(p),
+                    None => bail!("unknown platform: {platform}"),
+                }
+            };
+            let summary = sync_repo_sessions(&repo_root, filter)?;
+            println!(
+                "Scanned {} transcript(s), synced {} session(s).",
+                summary.scanned_files, summary.synced_sessions
+            );
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Audit {
+            staged,
+            strict,
+            format,
+        } => {
+            let report = run_audit(&repo_root, staged)?;
+            match format {
+                AuditFormatArg::Json => {
+                    println!("{}", serde_json::to_string_pretty(&report)?);
+                }
+                AuditFormatArg::Text => {
+                    println!(
+                        "Audited {} file(s), {} finding(s).",
+                        report.files_scanned,
+                        report.findings.len()
+                    );
+                    for f in &report.findings {
+                        println!(
+                            "  [{}] {}:{} ({}) {}",
+                            f.severity.to_ascii_uppercase(),
+                            f.file,
+                            f.line,
+                            f.rule,
+                            f.message
+                        );
+                    }
+                }
+            }
+            if report.has_blocking_findings(strict) {
+                Ok(ExitCode::from(1))
+            } else {
+                Ok(ExitCode::SUCCESS)
+            }
+        }
+        Commands::Status => {
+            let status = get_status(&repo_root);
+            println!("{}", serde_json::to_string_pretty(&status)?);
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Doctor => {
+            let items = run_doctor(Some(&repo_root));
+            for item in items {
+                let badge = if item.ok { "OK" } else { "WARN" };
+                println!("[{badge}] {}: {}", item.label, item.detail);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Pause => {
+            let p = state_dir(&repo_root).join("paused");
+            if let Some(parent) = p.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(&p, b"paused\n")?;
+            println!("Paused trajectory capture for {}", repo_root.display());
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Resume => {
+            let p = state_dir(&repo_root).join("paused");
+            if p.exists() {
+                fs::remove_file(&p)?;
+            }
+            println!("Resumed trajectory capture for {}", repo_root.display());
+            Ok(ExitCode::SUCCESS)
+        }
+    }
+}
+
+fn print_install_instructions(target: TargetArg, scope: ScopeArg, dry_run: bool, repo_root: &Path) {
+    let prefix = if dry_run { "[dry-run] " } else { "" };
+    let scope_label = match scope {
+        ScopeArg::User => "user",
+        ScopeArg::Workspace => "workspace",
+    };
+    let repo_url = "https://github.com/belowthetree/open-the-closed";
+
+    println!("{prefix}Plugin installation commands ({scope_label} scope):");
+    if matches!(target, TargetArg::Claude | TargetArg::All) {
+        println!("  Claude Code:");
+        println!("    /plugin marketplace add belowthetree/open-the-closed");
+        println!("    /plugin install open-the-closed");
+    }
+    if matches!(target, TargetArg::Antigravity | TargetArg::All) {
+        println!("  Antigravity:");
+        match scope {
+            ScopeArg::User => println!("    agy plugin install {repo_url}/tree/main/plugins/antigravity"),
+            ScopeArg::Workspace => println!("    # Commit .agents/plugins.json referencing plugins/antigravity in {}", repo_root.display()),
+        }
+    }
+    if matches!(target, TargetArg::Codex | TargetArg::All) {
+        println!("  Codex CLI:");
+        println!("    # Add .agents/plugins/marketplace.json or install from {repo_url}");
+        println!("    # Then open /plugins inside Codex CLI and explicitly Trust the hooks.");
+    }
+}

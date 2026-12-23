@@ -1,0 +1,10 @@
+{
+  "name": "open-the-closed",
+  "plugins": [
+    {
+      "name": "open-the-closed",
+      "source": "./plugins/codex",
+      "description": "Capture and redact Codex CLI agent trajectories into .trajectories/."
+    }
+  ]
+}

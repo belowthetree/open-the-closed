@@ -1,0 +1,6 @@
+{
+  "name": "open-the-closed",
+  "version": "0.1.0",
+  "description": "Automatically sanitize and save Codex CLI conversation trajectories into .trajectories/.",
+  "hooks": "./hooks/hooks.json"
+}

@@ -1,0 +1,37 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/otc-atif",
+    "crates/otc-redact",
+    "crates/otc-git",
+    "crates/otc-adapters",
+    "crates/otc-core",
+    "crates/otc-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+license = "MIT"
+repository = "https://github.com/belowthetree/open-the-closed"
+
+[workspace.dependencies]
+anyhow = "1"
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4", features = ["derive"] }
+dirs = "5"
+fs2 = "0.4"
+globset = "0.4"
+hex = "0.4"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
+
+otc-atif = { path = "crates/otc-atif" }
+otc-redact = { path = "crates/otc-redact" }
+otc-git = { path = "crates/otc-git" }
+otc-adapters = { path = "crates/otc-adapters" }
+otc-core = { path = "crates/otc-core" }

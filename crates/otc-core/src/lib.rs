@@ -1,0 +1,54 @@
+pub mod audit;
+pub mod config;
+pub mod doctor;
+pub mod init;
+pub mod lock;
+pub mod pipeline;
+pub mod status;
+pub mod sync;
+pub mod watermark;
+
+pub const OTC_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+use std::fs;
+use std::io::Write;
+use std::path::Path;
+
+use anyhow::{Context, Result};
+
+pub fn atomic_write_bytes(target: &Path, bytes: &[u8]) -> Result<()> {
+    let parent = target
+        .parent()
+        .context("target path has no parent directory")?;
+    fs::create_dir_all(parent)?;
+    let name = target
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("file");
+    let tmp_name = format!(".{name}.tmp.{}", std::process::id());
+    let tmp_path = parent.join(tmp_name);
+
+    {
+        let mut file = fs::File::create(&tmp_path)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+    }
+
+    if let Err(err) = fs::rename(&tmp_path, target) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err).context("failed to atomically rename temporary file");
+    }
+    Ok(())
+}
+
+pub fn sanitize_id_for_filename(raw: &str) -> String {
+    raw.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}

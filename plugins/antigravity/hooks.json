@@ -1,0 +1,30 @@
+{
+  "open-the-closed": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "otc hook --platform antigravity --event SessionStart",
+        "timeout": 5
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "invoke_subagent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "otc hook --platform antigravity --event PostToolUse",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "otc hook --platform antigravity --event Stop",
+        "timeout": 10
+      }
+    ]
+  }
+}

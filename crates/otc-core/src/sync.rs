@@ -1,0 +1,156 @@
+use std::fs::{self, File};
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+
+use anyhow::Result;
+use otc_adapters::Platform;
+use serde_json::Value;
+
+use crate::config::load_config;
+use crate::pipeline::sync_transcript_file;
+
+#[derive(Debug, Default)]
+pub struct SyncSummary {
+    pub scanned_files: usize,
+    pub synced_sessions: usize,
+}
+
+pub fn sync_repo_sessions(repo_root: &Path, platform_filter: Option<Platform>) -> Result<SyncSummary> {
+    let Some(cfg) = load_config(repo_root)? else {
+        return Ok(SyncSummary::default());
+    };
+    if !cfg.enabled {
+        return Ok(SyncSummary::default());
+    }
+
+    let mut summary = SyncSummary::default();
+    let Some(home) = dirs::home_dir() else {
+        return Ok(summary);
+    };
+
+    let targets = [Platform::Claude, Platform::Antigravity, Platform::Codex];
+    for plat in targets {
+        if platform_filter.is_some_and(|f| f != plat) || !cfg.platforms.is_enabled(plat) {
+            continue;
+        }
+        let candidates = discover_candidate_logs(&home, plat);
+        for (session_id, log_path) in candidates {
+            summary.scanned_files += 1;
+            if transcript_belongs_to_repo(&log_path, repo_root)
+                && sync_transcript_file(repo_root, &cfg, plat, &session_id, &log_path)?
+            {
+                summary.synced_sessions += 1;
+            }
+        }
+    }
+
+    Ok(summary)
+}
+
+fn discover_candidate_logs(home: &Path, platform: Platform) -> Vec<(String, PathBuf)> {
+    let mut found = Vec::new();
+    match platform {
+        Platform::Claude => {
+            let root = home.join(".claude").join("projects");
+            walk_jsonl(&root, 3, &mut |path| {
+                let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+                if !name.is_empty() {
+                    found.push((name.to_string(), path.to_path_buf()));
+                }
+            });
+        }
+        Platform::Codex => {
+            let root = home.join(".codex").join("sessions");
+            walk_jsonl(&root, 5, &mut |path| {
+                let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+                if name.starts_with("rollout-") {
+                    found.push((name.to_string(), path.to_path_buf()));
+                }
+            });
+        }
+        Platform::Antigravity => {
+            for product in ["antigravity-cli", "antigravity", "antigravity-ide"] {
+                let root = home.join(".gemini").join(product).join("brain");
+                let Ok(entries) = fs::read_dir(&root) else {
+                    continue;
+                };
+                for entry in entries.flatten() {
+                    let conv_dir = entry.path();
+                    if !conv_dir.is_dir() {
+                        continue;
+                    }
+                    let id = entry.file_name().to_string_lossy().into_owned();
+                    let logs = conv_dir.join(".system_generated").join("logs");
+                    let full = logs.join("transcript_full.jsonl");
+                    let compact = logs.join("transcript.jsonl");
+                    if full.exists() {
+                        found.push((id, full));
+                    } else if compact.exists() {
+                        found.push((id, compact));
+                    }
+                }
+            }
+        }
+    }
+    found
+}
+
+fn walk_jsonl(dir: &Path, max_depth: usize, cb: &mut impl FnMut(&Path)) {
+    if max_depth == 0 || !dir.is_dir() {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_dir() {
+            walk_jsonl(&p, max_depth - 1, cb);
+        } else if p.extension().and_then(|s| s.to_str()) == Some("jsonl") {
+            cb(&p);
+        }
+    }
+}
+
+fn transcript_belongs_to_repo(log_path: &Path, repo_root: &Path) -> bool {
+    let target = normalize_path_cmp(repo_root);
+    let Ok(file) = File::open(log_path) else {
+        return false;
+    };
+    let reader = BufReader::new(file);
+    for line in reader.lines().take(20).flatten() {
+        let Ok(val) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
+        if let Some(cwd) = val.get("cwd").and_then(Value::as_str) {
+            if normalize_path_cmp(Path::new(cwd)).starts_with(&target) {
+                return true;
+            }
+        }
+        if let Some(cwd) = val
+            .get("payload")
+            .and_then(|p| p.get("cwd"))
+            .and_then(Value::as_str)
+        {
+            if normalize_path_cmp(Path::new(cwd)).starts_with(&target) {
+                return true;
+            }
+        }
+        if let Some(content) = val.get("content").and_then(Value::as_str) {
+            if content.replace('\\', "/").to_ascii_lowercase().contains(&target) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn normalize_path_cmp(path: &Path) -> String {
+    let s = path.to_string_lossy().replace('\\', "/");
+    let trimmed = s.trim_end_matches('/');
+    if cfg!(windows) {
+        trimmed.to_ascii_lowercase()
+    } else {
+        trimmed.to_string()
+    }
+}

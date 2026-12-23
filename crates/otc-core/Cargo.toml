@@ -1,0 +1,25 @@
+[package]
+name = "otc-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+dirs.workspace = true
+fs2.workspace = true
+hex.workspace = true
+otc-adapters.workspace = true
+otc-atif.workspace = true
+otc-git.workspace = true
+otc-redact.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
