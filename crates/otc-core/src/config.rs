@@ -244,3 +244,136 @@ pub fn load_config(repo_root: &Path) -> Result<Option<OtcConfig>> {
         .with_context(|| format!("failed to parse config at {}", path.display()))?;
     Ok(Some(cfg))
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GlobalConfig {
+    #[serde(default = "default_true")]
+    pub auto_init: bool,
+    #[serde(default = "default_license")]
+    pub default_license: String,
+    #[serde(default)]
+    pub default_format: StorageFormat,
+    #[serde(default)]
+    pub default_workflow: WorkflowMode,
+    #[serde(default)]
+    pub include_paths: Vec<String>,
+    #[serde(default)]
+    pub exclude_paths: Vec<String>,
+}
+
+fn default_license() -> String {
+    "CC-BY-4.0".to_string()
+}
+
+impl Default for GlobalConfig {
+    fn default() -> Self {
+        Self {
+            auto_init: true,
+            default_license: default_license(),
+            default_format: StorageFormat::Atif,
+            default_workflow: WorkflowMode::WorkingTree,
+            include_paths: Vec::new(),
+            exclude_paths: Vec::new(),
+        }
+    }
+}
+
+impl GlobalConfig {
+    pub fn allows_repo(&self, repo_root: &Path) -> bool {
+        let repo = normalize_path_prefix(&repo_root.to_string_lossy());
+        if self
+            .exclude_paths
+            .iter()
+            .any(|p| path_matches_prefix(&repo, p))
+        {
+            return false;
+        }
+        if !self.include_paths.is_empty()
+            && !self
+                .include_paths
+                .iter()
+                .any(|p| path_matches_prefix(&repo, p))
+        {
+            return false;
+        }
+        true
+    }
+}
+
+pub fn global_config_path() -> Option<PathBuf> {
+    if let Some(override_path) = std::env::var_os("OTC_GLOBAL_CONFIG") {
+        if !override_path.is_empty() {
+            return Some(PathBuf::from(override_path));
+        }
+    }
+    dirs::config_dir().map(|d| d.join("otc").join("config.json"))
+}
+
+pub fn load_global_config() -> GlobalConfig {
+    let Some(path) = global_config_path() else {
+        return GlobalConfig::default();
+    };
+    let Ok(raw) = fs::read_to_string(path) else {
+        return GlobalConfig::default();
+    };
+    serde_json::from_str(&raw).unwrap_or_default()
+}
+
+fn normalize_path_prefix(raw: &str) -> String {
+    let mut s = raw.trim().replace('\\', "/");
+    while s.contains("//") {
+        s = s.replace("//", "/");
+    }
+    let trimmed = s.trim_end_matches('/');
+    if cfg!(windows) {
+        trimmed.to_ascii_lowercase()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+fn path_matches_prefix(normalized_repo: &str, raw_prefix: &str) -> bool {
+    let prefix = normalize_path_prefix(raw_prefix);
+    if prefix.is_empty() {
+        return false;
+    }
+    if normalized_repo == prefix {
+        return true;
+    }
+    normalized_repo
+        .strip_prefix(&prefix)
+        .is_some_and(|rest| rest.starts_with('/'))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn global_config_allows_repo_respects_boundaries_and_exclude_precedence() {
+        let cfg = GlobalConfig {
+            include_paths: vec![r"E:\Project".to_string()],
+            exclude_paths: vec![r"E:\Project\private".to_string()],
+            ..Default::default()
+        };
+
+        if cfg!(windows) {
+            assert!(cfg.allows_repo(Path::new(r"e:\project\superagent")));
+            assert!(!cfg.allows_repo(Path::new(r"E:\Project\private")));
+            assert!(!cfg.allows_repo(Path::new(r"E:\Project\private\sub")));
+            assert!(cfg.allows_repo(Path::new(r"E:\Project\private2")));
+            assert!(!cfg.allows_repo(Path::new(r"E:\Project2\app")));
+            assert!(!cfg.allows_repo(Path::new(r"D:\Other\repo")));
+        } else {
+            let unix_cfg = GlobalConfig {
+                include_paths: vec!["/work/oss".to_string()],
+                exclude_paths: vec!["/work/oss/private".to_string()],
+                ..Default::default()
+            };
+            assert!(unix_cfg.allows_repo(Path::new("/work/oss/repo")));
+            assert!(!unix_cfg.allows_repo(Path::new("/work/oss/private")));
+            assert!(unix_cfg.allows_repo(Path::new("/work/oss/private2")));
+            assert!(!unix_cfg.allows_repo(Path::new("/work/oss2/repo")));
+        }
+    }
+}

@@ -9,7 +9,7 @@
 
 ## 核心特性
 
-- **显式启用、四层脱敏**：全局安装的 Hook 绝不会写入未初始化的仓库。仅当 `.trajectories/config.json` 存在且 `"enabled": true` 时才会采集，所有记录在落盘前必须依次通过敏感文件拦截、高精度正则规则、香农熵启发式检测以及路径/IP/PII 匿名化。
+- **默认自动开启、四层脱敏**：在 Git 仓库中默认自动初始化 `.trajectories/` 并开始采集，同时提供完整退出与排除护栏（仓库级 `.trajectories/config.json` 设 `"enabled": false`、`otc pause`、`OTC_DISABLE=1`，或在 `%APPDATA%\otc\config.json` / `~/.config/otc/config.json` 中配置 `auto_init: false`、`exclude_paths`、`include_paths`）。所有记录在落盘前必须依次通过敏感文件拦截、高精度正则规则、香农熵启发式检测以及路径/IP/PII 匿名化。
 - **Rust 单二进制内核 + 三端薄适配**：纯 Rust 零依赖单二进制（启用 LTO + strip），增量同步延迟低于 50ms，完美适配 Antigravity 同步 Hook 与 Codex CLI 极短的 `1–3s` `SessionEnd` 超时。
 - **开放标准 ATIF v2.0**：默认仅输出流式 `trajectory.atif.jsonl`（默认保留 `thinking` 思维链），并支持切换 `"both"` 模式同步归档经脱敏处理的原生 `raw.jsonl`。
 - **零合并冲突与三种 Git 工作流**：按会话创建不可变分片目录，天然避免合并冲突。支持 `working-tree`（默认）、`auto-stage` 与无污染 `orphan-branch`（通过纯 Git plumbing 写入 `trajectories` 分支，不弄脏 `main`）。

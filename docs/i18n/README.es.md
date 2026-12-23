@@ -9,7 +9,7 @@
 
 ## Características principales
 
-- **Opt-in explícito y redacción en 4 capas**: Los hooks globales nunca escriben en repositorios no inicializados. La captura solo se activa cuando existe `.trajectories/config.json` con `"enabled": true`, y cada registro pasa por bloqueo de archivos sensibles, expresiones regulares de alta precisión, heurística de entropía de Shannon y anonimización de rutas/IP/PII antes de escribirse en disco.
+- **Auto-inicialización por defecto y redacción en 4 capas**: Inicializa automáticamente `.trajectories/` y captura en repositorios Git, con mecanismos completos de exclusión (`"enabled": false` en `.trajectories/config.json`, `otc pause`, `OTC_DISABLE=1`, o `auto_init: false` / `exclude_paths` / `include_paths` en `%APPDATA%\otc\config.json` o `~/.config/otc/config.json`). Cada registro pasa por bloqueo de archivos sensibles, expresiones regulares de alta precisión, heurística de entropía de Shannon y anonimización de rutas/IP/PII antes de escribirse en disco.
 - **Binario único en Rust + adaptadores ligeros**: Núcleo en Rust sin dependencias externas (LTO + strip) con latencia de sincronización incremental inferior a 50ms, pensado para los hooks síncronos de Antigravity y el tiempo límite corto de `1–3s` de `SessionEnd` en Codex CLI.
 - **Estándar abierto ATIF v2.0**: Almacena `trajectory.atif.jsonl` en streaming por defecto (manteniendo `thinking` habilitado por defecto), con modo opcional `"both"` para conservar `raw.jsonl` nativo ya desinfectado.
 - **Almacenamiento Git sin conflictos y tres flujos**: Los directorios inmutables por sesión evitan conflictos de fusión. Admite `working-tree` (por defecto), `auto-stage` y `orphan-branch` (escribe en la rama `trajectories` mediante Git plumbing puro sin ensuciar `main`).

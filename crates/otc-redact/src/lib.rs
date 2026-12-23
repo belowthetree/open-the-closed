@@ -276,6 +276,16 @@ fn pem_begin_regex() -> &'static Regex {
     })
 }
 
+fn unclosed_pem_body_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(
+            r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(?:\\r\\n|\\n|\r?\n)?(?:[A-Za-z0-9+/=_\-]+(?:\\r\\n|\\n|\r?\n)?)*",
+        )
+        .expect("unclosed pem body regex must compile")
+    })
+}
+
 fn redacted_marker_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
@@ -416,14 +426,6 @@ impl Redactor {
     ) -> String {
         let mut text = input.to_string();
 
-        // Detect truncated/malformed PEM private key headers before Layer 2 replacement.
-        if pem_begin_regex().is_match(&text) && !text.contains("PRIVATE KEY-----") {
-            // Unreachable normally since pem_begin_regex matched.
-        }
-        let begin_count = pem_begin_regex().find_iter(&text).count();
-        let end_count = text.matches("END ").count();
-        let has_unclosed_pem = begin_count > 0 && (end_count < begin_count || !text.contains("PRIVATE KEY-----"));
-
         // Layer 2: Built-in high-precision rules.
         for rule in builtin_rules() {
             let replaced = match rule.name {
@@ -468,19 +470,23 @@ impl Redactor {
             text = replaced.into_owned();
         }
 
-        // If an unclosed PEM private key header survived Layer 2, redact conservatively and optionally quarantine.
-        if has_unclosed_pem && pem_begin_regex().is_match(&text) {
-            if self.config.strict_quarantine {
-                report.quarantine_triggered = true;
-                report
-                    .quarantine_reasons
-                    .push("unclosed PEM private key header detected".to_string());
+        // Any PEM private key header that survived Layer 2 (complete BEGIN..END replacement) is unclosed.
+        let mut saw_unclosed_pem = false;
+        let replaced_unclosed = unclosed_pem_body_regex().replace_all(&text, |caps: &Captures| {
+            let matched = &caps[0];
+            if self.is_allowlisted(matched) {
+                return matched.to_string();
             }
-            if let Some(m) = pem_begin_regex().find(&text) {
-                report.record("private_key");
-                let ph = state.placeholder_for("PRIVATE_KEY", &text[m.start()..]);
-                text.replace_range(m.start().., &ph);
-            }
+            saw_unclosed_pem = true;
+            report.record("private_key");
+            state.placeholder_for("PRIVATE_KEY", matched)
+        });
+        text = replaced_unclosed.into_owned();
+        if saw_unclosed_pem && self.config.strict_quarantine {
+            report.quarantine_triggered = true;
+            report
+                .quarantine_reasons
+                .push("unclosed PEM private key header detected".to_string());
         }
 
         // Layer 3: Entropy + sensitive keyword context heuristic.
@@ -586,7 +592,10 @@ impl Redactor {
                 }
             }
 
-            if pem_begin_regex().is_match(&scrubbed) {
+            if pem_begin_regex()
+                .find_iter(&scrubbed)
+                .any(|m| !self.is_allowlisted(m.as_str()))
+            {
                 findings.push(AuditFinding {
                     file: file.to_string(),
                     line: line_no,
@@ -862,5 +871,36 @@ mod tests {
         assert!(report.quarantine_triggered);
         assert!(!out.contains("MIIEowIBAAKCAQEAtruncated"));
         assert!(out.contains("[REDACTED:PRIVATE_KEY#1]"));
+    }
+
+    #[test]
+    fn unclosed_pem_detected_even_when_unrelated_end_exists() {
+        let cfg = RedactionConfig {
+            strict_quarantine: true,
+            ..Default::default()
+        };
+        let redactor = Redactor::new(cfg);
+        let mut state = RedactionState::with_salt("s6".to_string());
+        let mut report = RedactionReport::default();
+
+        let input_real_nl = "note: END marker earlier\n-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAtruncated\n\nfn keep_me() {}";
+        let out_real = redactor.redact_text(input_real_nl, &mut state, &mut report);
+        assert!(report.quarantine_triggered);
+        assert!(!out_real.contains("BEGIN RSA PRIVATE KEY"));
+        assert!(!out_real.contains("MIIEowIBAAKCAQEAtruncated"));
+        assert!(out_real.contains("[REDACTED:PRIVATE_KEY#1]"));
+        assert!(out_real.contains("fn keep_me() {}"));
+        assert!(redactor.scan_text_for_leaks("real.jsonl", &out_real).is_empty());
+
+        let mut report2 = RedactionReport::default();
+        let input_escaped_nl = r#"let s = "END something"; let k = "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAtruncated\n"; fn after() {}"#;
+        let out_escaped = redactor.redact_text(input_escaped_nl, &mut state, &mut report2);
+        assert!(report2.quarantine_triggered);
+        assert!(!out_escaped.contains("BEGIN RSA PRIVATE KEY"));
+        assert!(!out_escaped.contains("MIIEowIBAAKCAQEAtruncated"));
+        assert!(out_escaped.contains("fn after() {}"));
+        assert!(redactor
+            .scan_text_for_leaks("escaped.jsonl", &out_escaped)
+            .is_empty());
     }
 }

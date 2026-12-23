@@ -9,7 +9,7 @@
 
 ## 主な特徴
 
-- **オプトイン優先と 4 層サニタイズ**: グローバルに導入したフックは未初期化のリポジトリへ書き込みません。`.trajectories/config.json` に `"enabled": true` が設定された場合のみ記録し、書き込み前に機密ファイル遮断、高精度正規表現、シャノンエントロピー検出、パス/IP/PII の匿名化を順に適用します。
+- **既定で自動有効化と 4 層サニタイズ**: Git リポジトリで `.trajectories/` を自動初期化して記録を開始します。オプトアウト/除外手段も完備（`.trajectories/config.json` の `"enabled": false`、`otc pause`、`OTC_DISABLE=1`、および `%APPDATA%\otc\config.json` / `~/.config/otc/config.json` の `auto_init: false`・`exclude_paths`・`include_paths`）。書き込み前に機密ファイル遮断、高精度正規表現、シャノンエントロピー検出、パス/IP/PII の匿名化を順に適用します。
 - **単一 Rust バイナリ + 薄型ネイティブアダプター**: 外部依存ゼロの Rust コア（LTO + strip）により、50ms 未満の差分同期レイテンシを実現し、Antigravity の同期フックや Codex CLI の `1–3秒` という短い `SessionEnd` タイムアウトに対応します。
 - **オープン標準 ATIF v2.0**: 既定でストリーミング形式の `trajectory.atif.jsonl` のみを保存し（`thinking` は既定で保持）、`"both"` モードでサニタイズ済みのネイティブ `raw.jsonl` も併用保存できます。
 - **コンフリクトフリーな Git 保存と 3 種のワークフロー**: セッションごとの不変ディレクトリ構成でマージ競合を回避します。`working-tree`（既定）、`auto-stage`、`orphan-branch`（純粋な Git plumbing で `trajectories` ブランチへ書き込み、`main` を汚さない）をサポートします。

@@ -9,7 +9,7 @@
 
 ## Key Features
 
-- **Opt-In First & Four-Layer Redaction**: Global hooks never write to uninitialized repositories. Capture runs only when `.trajectories/config.json` exists with `"enabled": true`, and every record passes through sensitive-file blocking, high-precision regex rules, Shannon-entropy heuristics, and path/IP/PII anonymization before touching disk.
+- **Auto-Init by Default & Four-Layer Redaction**: Automatically initializes `.trajectories/` and captures inside Git repositories, with full opt-out guardrails (`"enabled": false` in `.trajectories/config.json`, `otc pause`, `OTC_DISABLE=1`, or `auto_init: false` / `exclude_paths` / `include_paths` in `%APPDATA%\otc\config.json` or `~/.config/otc/config.json`). Every record passes through sensitive-file blocking, high-precision regex rules, Shannon-entropy heuristics, and path/IP/PII anonymization before touching disk.
 - **Single Rust Binary + Thin Native Adapters**: Zero-dependency Rust core (LTO + strip) with sub-50ms incremental sync latency—designed for Antigravity's synchronous hooks and Codex CLI's `1–3s` `SessionEnd` timeout.
 - **Open Standard ATIF v2.0**: Stores streaming `trajectory.atif.jsonl` by default (keeping `thinking` enabled by default), with optional `"both"` mode to archive redacted native `raw.jsonl`.
 - **Conflict-Free Git Storage & Three Workflows**: Per-session immutable directories avoid merge conflicts. Supports `working-tree` (default), `auto-stage`, and `orphan-branch` (writes to a `trajectories` branch via pure Git plumbing without dirtying `main`).

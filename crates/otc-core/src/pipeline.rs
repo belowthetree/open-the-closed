@@ -23,7 +23,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Map;
 use sha2::{Digest, Sha256};
 
-use crate::config::{load_config, state_dir, trajectories_dir, OtcConfig, StorageFormat, WorkflowMode};
+use crate::config::{
+    load_config, load_global_config, state_dir, trajectories_dir, GlobalConfig, OtcConfig,
+    StorageFormat, WorkflowMode,
+};
+use crate::init::{init_repository, InitOptions};
 use crate::lock::SessionLock;
 use crate::watermark::{load_watermark, save_watermark, SubagentRecord, Watermark};
 use crate::{atomic_write_bytes, sanitize_id_for_filename, OTC_VERSION};
@@ -84,6 +88,35 @@ pub struct OutcomeSignals {
     pub last_build_exit_code: Option<i32>,
 }
 
+pub(crate) fn load_or_auto_init_config_with_global(
+    repo_root: &Path,
+    global_cfg: &GlobalConfig,
+) -> Result<Option<OtcConfig>> {
+    if !global_cfg.allows_repo(repo_root) {
+        return Ok(None);
+    }
+    if let Some(cfg) = load_config(repo_root)? {
+        return Ok(Some(cfg));
+    }
+    if !global_cfg.auto_init {
+        return Ok(None);
+    }
+    init_repository(
+        repo_root,
+        &InitOptions {
+            license: global_cfg.default_license.clone(),
+            format: global_cfg.default_format,
+            workflow: global_cfg.default_workflow,
+        },
+    )?;
+    load_config(repo_root)
+}
+
+pub(crate) fn load_or_auto_init_config(repo_root: &Path) -> Result<Option<OtcConfig>> {
+    let global_cfg = load_global_config();
+    load_or_auto_init_config_with_global(repo_root, &global_cfg)
+}
+
 /// Entry point invoked by `otc hook`. Always returns the platform-compliant stdout string.
 pub fn handle_hook(platform: Platform, event_override: Option<&str>, stdin_str: &str) -> &'static str {
     let fallback_event = event_override.unwrap_or("Stop");
@@ -109,11 +142,11 @@ pub fn handle_hook(platform: Platform, event_override: Option<&str>, stdin_str: 
         return stdout;
     }
 
-    let cfg = match load_config(&repo_root) {
+    let cfg = match load_or_auto_init_config(&repo_root) {
         Ok(Some(c)) => c,
-        Ok(None) => return stdout, // Opt-in: repo not initialized.
+        Ok(None) => return stdout,
         Err(err) => {
-            log_best_effort(Some(&repo_root), &format!("failed to load config: {err:#}"));
+            log_best_effort(Some(&repo_root), &format!("failed to load/init config: {err:#}"));
             return stdout;
         }
     };

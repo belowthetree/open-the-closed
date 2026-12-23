@@ -3,14 +3,13 @@ use std::process::Command;
 
 use otc_adapters::Platform;
 use otc_core::audit::run_audit;
-use otc_core::config::{trajectories_dir, StorageFormat, WorkflowMode};
-use otc_core::init::{init_repository, InitOptions};
+use otc_core::config::{config_path, trajectories_dir, OtcConfig};
 use otc_core::pipeline::{handle_hook, SessionMeta};
 use otc_core::status::get_status;
 use tempfile::TempDir;
 
 #[test]
-fn end_to_end_opt_in_incremental_redaction_and_audit() {
+fn end_to_end_auto_init_incremental_redaction_and_audit() {
     let tmp = TempDir::new().expect("tempdir");
     let repo = tmp.path();
 
@@ -61,32 +60,18 @@ fn end_to_end_opt_in_incremental_redaction_and_audit() {
     })
     .to_string();
 
-    // 1. Before `otc init`, global hook must write nothing (opt-in guardrail).
-    let out = handle_hook(Platform::Claude, Some("Stop"), &hook_payload);
-    assert_eq!(out, "{}");
-    assert!(!trajectories_dir(repo).exists());
-
-    // 2. Initialize repository with defaults (atif, include_thinking=true).
-    init_repository(
-        repo,
-        &InitOptions {
-            license: "CC-BY-4.0".to_string(),
-            format: StorageFormat::Atif,
-            workflow: WorkflowMode::WorkingTree,
-        },
-    )
-    .unwrap();
+    // 1. Without manual `otc init`, hook auto-initializes .trajectories/ and syncs round 1.
+    assert_eq!(handle_hook(Platform::Claude, Some("Stop"), &hook_payload), "{}");
+    assert!(trajectories_dir(repo).exists());
     assert!(repo.join(".claudeignore").exists());
     assert!(repo.join(".codexignore").exists());
     assert!(repo.join(".geminiignore").exists());
     assert!(repo.join(".rgignore").exists());
 
-    // 3. Round 1 incremental sync.
-    assert_eq!(handle_hook(Platform::Claude, Some("Stop"), &hook_payload), "{}");
-    // Duplicate trigger with no new bytes must not duplicate steps.
+    // 2. Duplicate trigger with no new bytes must not duplicate steps.
     assert_eq!(handle_hook(Platform::Claude, Some("Stop"), &hook_payload), "{}");
 
-    // 4. Round 2 appends tool result and another assistant turn.
+    // 3. Round 2 appends tool result and another assistant turn.
     let round2 = format!(
         "{round1}{}\n{}\n",
         serde_json::json!({
@@ -116,7 +101,7 @@ fn end_to_end_opt_in_incremental_redaction_and_audit() {
     fs::write(&transcript, &round2).unwrap();
     assert_eq!(handle_hook(Platform::Claude, Some("Stop"), &hook_payload), "{}");
 
-    // 5. Inspect saved session files.
+    // 4. Inspect saved session files.
     let status = get_status(repo);
     assert_eq!(status.session_count, 1);
 
@@ -135,13 +120,54 @@ fn end_to_end_opt_in_incremental_redaction_and_audit() {
     assert!(meta.redaction.total_redactions >= 1);
     assert_eq!(meta.token_summary.input_tokens, 80);
 
-    // 6. Strict audit must pass with zero findings.
+    // 5. Strict audit must pass with zero findings.
     let audit = run_audit(repo, false).unwrap();
     assert!(
         !audit.has_blocking_findings(true),
         "unexpected findings: {:?}",
         audit.findings
     );
+}
+
+#[test]
+fn explicit_repo_disable_prevents_writes() {
+    let tmp = TempDir::new().expect("tempdir");
+    let repo = tmp.path();
+    run_git(repo, &["init", "-b", "main"]);
+
+    fs::create_dir_all(trajectories_dir(repo)).unwrap();
+    let cfg = OtcConfig {
+        enabled: false,
+        ..Default::default()
+    };
+    fs::write(config_path(repo), serde_json::to_vec_pretty(&cfg).unwrap()).unwrap();
+
+    let transcript = tmp.path().join("disabled.jsonl");
+    fs::write(
+        &transcript,
+        serde_json::json!({
+            "type": "user",
+            "uuid": "u1",
+            "sessionId": "disabled-1",
+            "timestamp": "2026-12-23T04:00:00Z",
+            "cwd": repo,
+            "message": { "role": "user", "content": "Do not capture" }
+        })
+        .to_string()
+            + "\n",
+    )
+    .unwrap();
+
+    let hook_payload = serde_json::json!({
+        "session_id": "disabled-1",
+        "transcript_path": transcript,
+        "cwd": repo,
+        "hook_event_name": "Stop"
+    })
+    .to_string();
+
+    assert_eq!(handle_hook(Platform::Claude, Some("Stop"), &hook_payload), "{}");
+    assert!(!trajectories_dir(repo).join("sessions").exists());
 }
 
 fn find_first_meta(repo: &std::path::Path) -> std::path::PathBuf {

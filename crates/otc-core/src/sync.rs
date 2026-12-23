@@ -7,8 +7,7 @@ use anyhow::{bail, Result};
 use otc_adapters::Platform;
 use serde_json::Value;
 
-use crate::config::load_config;
-use crate::pipeline::sync_transcript_file;
+use crate::pipeline::{load_or_auto_init_config, sync_transcript_file};
 
 #[derive(Debug, Default)]
 pub struct SyncSummary {
@@ -40,7 +39,7 @@ pub fn sync_repo_sessions(
     platform_filter: Option<Platform>,
     since: Option<Duration>,
 ) -> Result<SyncSummary> {
-    let Some(cfg) = load_config(repo_root)? else {
+    let Some(cfg) = load_or_auto_init_config(repo_root)? else {
         return Ok(SyncSummary::default());
     };
     if !cfg.enabled {
@@ -149,7 +148,7 @@ fn transcript_belongs_to_repo(log_path: &Path, repo_root: &Path) -> bool {
         return false;
     };
     let reader = BufReader::new(file);
-    for line in reader.lines().take(20).flatten() {
+    for line in reader.lines().take(50).flatten() {
         let Ok(val) = serde_json::from_str::<Value>(&line) else {
             continue;
         };
@@ -168,12 +167,36 @@ fn transcript_belongs_to_repo(log_path: &Path, repo_root: &Path) -> bool {
             }
         }
         if let Some(content) = val.get("content").and_then(Value::as_str) {
-            if content.replace('\\', "/").to_ascii_lowercase().contains(&target) {
+            if fold_slashes_for_cmp(content).contains(&target) {
                 return true;
             }
         }
+        if fold_slashes_for_cmp(&line).contains(&target) {
+            return true;
+        }
     }
     false
+}
+
+fn fold_slashes_for_cmp(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut prev_slash = false;
+    for ch in raw.chars() {
+        if ch == '\\' || ch == '/' {
+            if !prev_slash {
+                out.push('/');
+                prev_slash = true;
+            }
+        } else {
+            prev_slash = false;
+            out.push(if cfg!(windows) {
+                ch.to_ascii_lowercase()
+            } else {
+                ch
+            });
+        }
+    }
+    out
 }
 
 fn normalize_path_cmp(path: &Path) -> String {
@@ -183,5 +206,30 @@ fn normalize_path_cmp(path: &Path) -> String {
         trimmed.to_ascii_lowercase()
     } else {
         trimmed.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn matches_double_escaped_windows_paths_in_antigravity_logs() {
+        let dir = std::env::temp_dir().join(format!("otc-sync-test-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("transcript_full.jsonl");
+        let line = r#"{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","tool_calls":[{"name":"read_file","args":{"Path":"\"E:\\\\Project\\\\open-the-closed\\\\README.md\""}}]}"#;
+        fs::write(&log, format!("{line}\n")).unwrap();
+
+        let repo = Path::new(r"E:\Project\open-the-closed");
+        let matched = transcript_belongs_to_repo(&log, repo);
+        let _ = fs::remove_dir_all(&dir);
+
+        if cfg!(windows) {
+            assert!(matched, "should match double-escaped Windows path");
+        } else {
+            let folded = fold_slashes_for_cmp(line);
+            assert!(folded.contains("Project/open-the-closed"));
+        }
     }
 }

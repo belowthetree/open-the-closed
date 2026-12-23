@@ -16,8 +16,11 @@ pub const OTC_VERSION: &str = env!("CARGO_PKG_VERSION");
 use std::fs;
 use std::io::Write;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::{Context, Result};
+
+static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 pub fn atomic_write_bytes(target: &Path, bytes: &[u8]) -> Result<()> {
     let parent = target
@@ -28,7 +31,8 @@ pub fn atomic_write_bytes(target: &Path, bytes: &[u8]) -> Result<()> {
         .file_name()
         .and_then(|s| s.to_str())
         .unwrap_or("file");
-    let tmp_name = format!(".{name}.tmp.{}", std::process::id());
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp_name = format!(".{name}.tmp.{}.{seq}", std::process::id());
     let tmp_path = parent.join(tmp_name);
 
     {

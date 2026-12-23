@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use crate::config::load_config;
+use crate::config::{global_config_path, load_config, load_global_config};
 
 #[derive(Debug, Clone)]
 pub struct DiagnosticItem {
@@ -54,6 +54,23 @@ pub fn run_doctor(repo_root: Option<&Path>) -> Vec<DiagnosticItem> {
         detail: "reminder: after enabling the Codex plugin, review and Trust its hooks inside Codex CLI (/plugins)".to_string(),
     });
 
+    let global_cfg = load_global_config();
+    let global_path_desc = global_config_path()
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "(default)".to_string());
+    items.push(DiagnosticItem {
+        label: "global auto_init".to_string(),
+        ok: true,
+        detail: format!(
+            "auto_init={}, license={}, format={:?}, workflow={:?}, config={}",
+            global_cfg.auto_init,
+            global_cfg.default_license,
+            global_cfg.default_format,
+            global_cfg.default_workflow,
+            global_path_desc
+        ),
+    });
+
     if let Some(root) = repo_root {
         match load_config(root) {
             Ok(Some(cfg)) => items.push(DiagnosticItem {
@@ -64,11 +81,19 @@ pub fn run_doctor(repo_root: Option<&Path>) -> Vec<DiagnosticItem> {
                     cfg.enabled, cfg.storage.format, cfg.storage.workflow
                 ),
             }),
-            Ok(None) => items.push(DiagnosticItem {
-                label: "repository config".to_string(),
-                ok: false,
-                detail: "not initialized (run `otc init` to opt in this repository)".to_string(),
-            }),
+            Ok(None) => {
+                let will_auto_init = global_cfg.auto_init && global_cfg.allows_repo(root);
+                items.push(DiagnosticItem {
+                    label: "repository config".to_string(),
+                    ok: will_auto_init,
+                    detail: if will_auto_init {
+                        "not initialized yet (will auto-initialize on next hook or `otc sync`)"
+                            .to_string()
+                    } else {
+                        "not initialized and auto-init disabled/excluded for this repo".to_string()
+                    },
+                });
+            }
             Err(err) => items.push(DiagnosticItem {
                 label: "repository config".to_string(),
                 ok: false,

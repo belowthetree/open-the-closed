@@ -9,7 +9,7 @@
 
 ## 주요 기능
 
-- **옵트인 우선 및 4계층 마스킹**: 전역 훅은 초기화되지 않은 저장소에 절대 쓰지 않습니다. `.trajectories/config.json`에 `"enabled": true`가 설정된 경우에만 수집하며, 디스크에 저장하기 전에 민감 파일 차단, 고정밀 정규식 규칙, 섀넌 엔트로피 휴리스틱, 경로/IP/PII 익명화를 순차적으로 수행합니다.
+- **기본 자동 초기화 및 4계층 마스킹**: Git 저장소에서 `.trajectories/`를 자동으로 초기화하여 수집을 시작합니다. 완전한 옵트아웃 및 제외 장치(`.trajectories/config.json`의 `"enabled": false`, `otc pause`, `OTC_DISABLE=1`, 또는 `%APPDATA%\otc\config.json` / `~/.config/otc/config.json`의 `auto_init: false`, `exclude_paths`, `include_paths`)를 제공하며, 디스크에 저장하기 전에 민감 파일 차단, 고정밀 정규식 규칙, 섀넌 엔트로피 휴리스틱, 경로/IP/PII 익명화를 순차적으로 수행합니다.
 - **단일 Rust 바이너리 + 얇은 네이티브 어댑터**: 외부 의존성 없는 Rust 코어(LTO + strip)로 50ms 미만의 증분 동기화 지연을 제공하며, Antigravity의 동기 훅 및 Codex CLI의 짧은 `1–3s` `SessionEnd` 타임아웃에 맞춰 설계되었습니다.
 - **개방형 표준 ATIF v2.0**: 기본적으로 스트리밍 `trajectory.atif.jsonl`만 저장하며(`thinking` 기본 유지), `"both"` 모드로 마스킹된 네이티브 `raw.jsonl`도 함께 보관할 수 있습니다.
 - **충돌 없는 Git 저장 및 3가지 워크플로**: 세션별 불변 디렉터리 구조로 병합 충돌을 방지합니다. `working-tree`(기본), `auto-stage`, `orphan-branch`(순수 Git plumbing으로 `trajectories` 브랜치에 커밋하여 `main`을 깨끗하게 유지)를 지원합니다.

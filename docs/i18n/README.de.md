@@ -9,7 +9,7 @@
 
 ## Hauptfunktionen
 
-- **Explizites Opt-in & 4-stufige Bereinigung**: Globale Hooks schreiben niemals in nicht initialisierte Repositorys. Die Erfassung startet erst, wenn `.trajectories/config.json` mit `"enabled": true` vorhanden ist. Vor dem Schreiben durchläuft jeder Datensatz Schutz vor sensiblen Dateien, präzise Regex-Regeln, Shannon-Entropie-Heuristiken sowie Pfad-/IP-/PII-Anonymisierung.
+- **Standardmäßige Auto-Initialisierung & 4-stufige Bereinigung**: Initialisiert `.trajectories/` automatisch in Git-Repositorys und startet die Erfassung, mit vollständigen Opt-out-Schutzmechanismen (`"enabled": false` in `.trajectories/config.json`, `otc pause`, `OTC_DISABLE=1` oder `auto_init: false` / `exclude_paths` / `include_paths` in `%APPDATA%\otc\config.json` bzw. `~/.config/otc/config.json`). Vor dem Schreiben durchläuft jeder Datensatz Schutz vor sensiblen Dateien, präzise Regex-Regeln, Shannon-Entropie-Heuristiken sowie Pfad-/IP-/PII-Anonymisierung.
 - **Einzelnes Rust-Binary + schlanke Adapter**: Abhängigkeitsfreier Rust-Kern (LTO + strip) mit inkrementeller Synchronisierung unter 50ms—ausgelegt auf Antigravitys synchrone Hooks und das kurze `1–3s`-Timeout von `SessionEnd` in Codex CLI.
 - **Offener Standard ATIF v2.0**: Speichert standardmäßig nur gestreamtes `trajectory.atif.jsonl` (`thinking` standardmäßig aktiviert); mit `"both"` lässt sich zusätzlich bereinigtes natives `raw.jsonl` archivieren.
 - **Konfliktfreie Git-Speicherung & drei Workflows**: Unveränderliche Verzeichnisse pro Sitzung verhindern Merge-Konflikte. Unterstützt `working-tree` (Standard), `auto-stage` und `orphan-branch` (schreibt per Git-Plumbing in den Branch `trajectories`, ohne `main` zu verschmutzen).
