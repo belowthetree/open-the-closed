@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  rust-matrix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Run tests
+        run: cargo test --workspace
+
+  validate-manifests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate JSON manifests and schemas
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          files = [
+              ".claude-plugin/marketplace.json",
+              ".agents/plugins.json",
+              ".agents/plugins/marketplace.json",
+              "plugins/claude-code/.claude-plugin/plugin.json",
+              "plugins/claude-code/hooks/hooks.json",
+              "plugins/antigravity/plugin.json",
+              "plugins/antigravity/hooks.json",
+              "plugins/codex/plugin.json",
+              "plugins/codex/.codex-plugin/plugin.json",
+              "plugins/codex/hooks/hooks.json",
+              "schemas/config.schema.json",
+              "schemas/meta.schema.json",
+              "schemas/dataset.schema.json",
+          ]
+          for rel in files:
+              data = json.loads(Path(rel).read_text(encoding="utf-8"))
+              assert isinstance(data, dict), f"{rel} must be a JSON object"
+              print(f"OK {rel}")
+
+          agy_hooks = json.loads(Path("plugins/antigravity/hooks.json").read_text(encoding="utf-8"))
+          assert "open-the-closed" in agy_hooks, "Antigravity hooks must be keyed by hook name"
+          assert isinstance(agy_hooks["open-the-closed"]["Stop"], list)
+          assert "matcher" not in agy_hooks["open-the-closed"]["Stop"][0], "Stop hook must be flat"
+          assert "matcher" in agy_hooks["open-the-closed"]["PostToolUse"][0], "PostToolUse must be grouped"
+          PY

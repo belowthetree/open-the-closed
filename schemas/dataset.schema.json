@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/belowthetree/open-the-closed/main/schemas/dataset.schema.json",
+  "title": "open-the-closed dataset compliance manifest",
+  "type": "object",
+  "required": [
+    "spec_version",
+    "dataset_id",
+    "license",
+    "ai_training_consent",
+    "attribution",
+    "redaction_policy",
+    "data_provenance",
+    "takedown_contact"
+  ],
+  "properties": {
+    "spec_version": { "type": "string" },
+    "dataset_id": { "type": "string" },
+    "license": { "type": "string" },
+    "ai_training_consent": {
+      "type": "object",
+      "required": ["allowed", "permitted_uses", "requires_attribution"],
+      "properties": {
+        "allowed": { "type": "boolean" },
+        "permitted_uses": { "type": "array", "items": { "type": "string" } },
+        "requires_attribution": { "type": "boolean" }
+      }
+    },
+    "attribution": {
+      "type": "object",
+      "required": ["name", "url"],
+      "properties": {
+        "name": { "type": "string" },
+        "url": { "type": "string" }
+      }
+    },
+    "redaction_policy": {
+      "type": "object",
+      "required": ["engine", "engine_version", "layers"],
+      "properties": {
+        "engine": { "type": "string" },
+        "engine_version": { "type": "string" },
+        "layers": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "data_provenance": {
+      "type": "object",
+      "required": ["collection_mode", "contributor_consent_statement", "formats"],
+      "properties": {
+        "collection_mode": { "type": "string" },
+        "contributor_consent_statement": { "type": "string" },
+        "formats": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "takedown_contact": { "type": "string" }
+  }
+}

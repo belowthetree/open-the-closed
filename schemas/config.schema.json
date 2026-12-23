@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/belowthetree/open-the-closed/main/schemas/config.schema.json",
+  "title": "open-the-closed repository configuration",
+  "type": "object",
+  "required": ["enabled"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "type": "string", "default": "1.0.0" },
+    "enabled": { "type": "boolean" },
+    "platforms": {
+      "type": "object",
+      "properties": {
+        "claude-code": { "$ref": "#/$defs/platformToggle" },
+        "antigravity": { "$ref": "#/$defs/platformToggle" },
+        "codex": { "$ref": "#/$defs/platformToggle" }
+      }
+    },
+    "storage": {
+      "type": "object",
+      "properties": {
+        "dir": { "type": "string", "default": ".trajectories" },
+        "format": { "type": "string", "enum": ["atif", "both", "raw"], "default": "atif" },
+        "workflow": { "type": "string", "enum": ["working-tree", "auto-stage", "orphan-branch"], "default": "working-tree" },
+        "compress": { "type": "string", "enum": ["none", "zstd"], "default": "none" },
+        "max_inline_output_bytes": { "type": "integer", "minimum": 0, "default": 65536 },
+        "externalize_large_blobs": { "type": "boolean", "default": true },
+        "omit_binary_media": { "type": "boolean", "default": true },
+        "git_lfs_threshold_bytes": { "type": "integer", "minimum": 0, "default": 0 }
+      }
+    },
+    "privacy": {
+      "type": "object",
+      "properties": {
+        "include_thinking": { "type": "boolean", "default": true },
+        "include_subagents": { "type": "boolean", "default": true },
+        "anonymize_home_paths": { "type": "boolean", "default": true },
+        "anonymize_emails": { "type": "boolean", "default": false },
+        "anonymize_private_ips": { "type": "boolean", "default": true },
+        "strict_quarantine": { "type": "boolean", "default": false },
+        "sensitive_file_globs": { "type": "array", "items": { "type": "string" } },
+        "extra_redaction_patterns": { "type": "array", "items": { "type": "string" } },
+        "allowlist_patterns": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "filters": {
+      "type": "object",
+      "properties": {
+        "allowed_models": { "type": "array", "items": { "type": "string" } },
+        "ignore_empty_sessions": { "type": "boolean", "default": true }
+      }
+    }
+  },
+  "$defs": {
+    "platformToggle": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean", "default": true }
+      }
+    }
+  }
+}

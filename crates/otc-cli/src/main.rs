@@ -1,6 +1,6 @@
 use std::fs;
 use std::io::{self, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{bail, Result};
@@ -9,11 +9,13 @@ use otc_adapters::{render_hook_stdout, Platform};
 use otc_core::audit::run_audit;
 use otc_core::config::{state_dir, StorageFormat, WorkflowMode};
 use otc_core::doctor::run_doctor;
+use otc_core::export::{export_sessions, ExportFormat};
 use otc_core::init::{init_repository, InitOptions};
 use otc_core::pipeline::handle_hook;
+use otc_core::redact_cmd::re_redact_sessions;
 use otc_core::status::get_status;
-use otc_core::sync::sync_repo_sessions;
-use otc_git::find_repo_root;
+use otc_core::sync::{parse_duration_str, sync_repo_sessions};
+use otc_git::{find_repo_root, install_pre_commit_hook};
 
 #[derive(Parser)]
 #[command(
@@ -44,6 +46,8 @@ enum Commands {
         #[arg(long, value_enum, default_value_t = ScopeArg::User)]
         scope: ScopeArg,
         #[arg(long)]
+        git_hook: bool,
+        #[arg(long)]
         dry_run: bool,
     },
     /// Lifecycle hook entry point invoked by host agent tools (always fails open)
@@ -57,6 +61,8 @@ enum Commands {
     Sync {
         #[arg(long, default_value = "all")]
         platform: String,
+        #[arg(long)]
+        since: Option<String>,
     },
     /// Audit .trajectories/ for secrets, ATIF v2.0 schema, and compliance manifests
     Audit {
@@ -66,6 +72,22 @@ enum Commands {
         strict: bool,
         #[arg(long, value_enum, default_value_t = AuditFormatArg::Text)]
         format: AuditFormatArg,
+    },
+    /// Retroactively re-redact saved sessions using the latest rules and config
+    Redact {
+        #[arg(long)]
+        session: Option<String>,
+        #[arg(long)]
+        all: bool,
+    },
+    /// Export saved trajectories to Hugging Face dataset or Harbor layout
+    Export {
+        #[arg(long, value_enum, default_value_t = ExportFormatArg::HfDataset)]
+        format: ExportFormatArg,
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long)]
+        filter_success: bool,
     },
     /// Show repository trajectory status
     Status,
@@ -129,6 +151,22 @@ enum ScopeArg {
 enum AuditFormatArg {
     Text,
     Json,
+    Sarif,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum ExportFormatArg {
+    HfDataset,
+    Harbor,
+}
+
+impl From<ExportFormatArg> for ExportFormat {
+    fn from(v: ExportFormatArg) -> Self {
+        match v {
+            ExportFormatArg::HfDataset => Self::HfDataset,
+            ExportFormatArg::Harbor => Self::Harbor,
+        }
+    }
 }
 
 fn main() -> ExitCode {
@@ -188,12 +226,18 @@ fn run_non_hook(cmd: Commands) -> Result<ExitCode> {
         Commands::Install {
             target,
             scope,
+            git_hook,
             dry_run,
         } => {
             print_install_instructions(target, scope, dry_run, &repo_root);
+            if git_hook {
+                let msg = install_pre_commit_hook(&repo_root, dry_run)
+                    .map_err(anyhow::Error::msg)?;
+                println!("  Git pre-commit hook: {msg}");
+            }
             Ok(ExitCode::SUCCESS)
         }
-        Commands::Sync { platform } => {
+        Commands::Sync { platform, since } => {
             let filter = if platform.eq_ignore_ascii_case("all") {
                 None
             } else {
@@ -202,7 +246,11 @@ fn run_non_hook(cmd: Commands) -> Result<ExitCode> {
                     None => bail!("unknown platform: {platform}"),
                 }
             };
-            let summary = sync_repo_sessions(&repo_root, filter)?;
+            let since_dur = match since {
+                Some(raw) => Some(parse_duration_str(&raw)?),
+                None => None,
+            };
+            let summary = sync_repo_sessions(&repo_root, filter, since_dur)?;
             println!(
                 "Scanned {} transcript(s), synced {} session(s).",
                 summary.scanned_files, summary.synced_sessions
@@ -218,6 +266,9 @@ fn run_non_hook(cmd: Commands) -> Result<ExitCode> {
             match format {
                 AuditFormatArg::Json => {
                     println!("{}", serde_json::to_string_pretty(&report)?);
+                }
+                AuditFormatArg::Sarif => {
+                    println!("{}", serde_json::to_string_pretty(&report.to_sarif_json())?);
                 }
                 AuditFormatArg::Text => {
                     println!(
@@ -242,6 +293,29 @@ fn run_non_hook(cmd: Commands) -> Result<ExitCode> {
             } else {
                 Ok(ExitCode::SUCCESS)
             }
+        }
+        Commands::Redact { session, all } => {
+            if session.is_none() && !all {
+                bail!("specify either --session <id> or --all");
+            }
+            let summary = re_redact_sessions(&repo_root, session.as_deref())?;
+            println!(
+                "Processed {} session(s), rewrote {} file(s), applied {} new redaction(s).",
+                summary.sessions_processed, summary.files_rewritten, summary.new_redactions
+            );
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Export {
+            format,
+            out,
+            filter_success,
+        } => {
+            let summary = export_sessions(&repo_root, &out, format.into(), filter_success)?;
+            println!(
+                "Exported {} session(s) (skipped {}) to {}",
+                summary.exported_sessions, summary.skipped_sessions, summary.output_dir
+            );
+            Ok(ExitCode::SUCCESS)
         }
         Commands::Status => {
             let status = get_status(&repo_root);

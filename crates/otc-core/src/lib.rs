@@ -1,9 +1,11 @@
 pub mod audit;
 pub mod config;
 pub mod doctor;
+pub mod export;
 pub mod init;
 pub mod lock;
 pub mod pipeline;
+pub mod redact_cmd;
 pub mod status;
 pub mod sync;
 pub mod watermark;

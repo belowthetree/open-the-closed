@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/belowthetree/open-the-closed/main/schemas/meta.schema.json",
+  "title": "open-the-closed session metadata",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "session_id",
+    "platform",
+    "otc_version",
+    "started_at",
+    "updated_at",
+    "storage",
+    "git",
+    "redaction"
+  ],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "session_id": { "type": "string" },
+    "platform": { "type": "string", "enum": ["claude-code", "antigravity", "codex"] },
+    "platform_version": { "type": ["string", "null"] },
+    "otc_version": { "type": "string" },
+    "models_used": { "type": "array", "items": { "type": "string" } },
+    "started_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": "string", "format": "date-time" },
+    "turn_count": { "type": "integer", "minimum": 0 },
+    "step_count": { "type": "integer", "minimum": 0 },
+    "token_summary": {
+      "type": "object",
+      "properties": {
+        "input_tokens": { "type": "integer", "minimum": 0 },
+        "cache_read_tokens": { "type": "integer", "minimum": 0 },
+        "output_tokens": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "storage": {
+      "type": "object",
+      "required": ["format", "blob_count"],
+      "properties": {
+        "format": { "type": "string", "enum": ["atif", "both", "raw"] },
+        "atif_file": { "type": ["string", "null"] },
+        "raw_file": { "type": ["string", "null"] },
+        "blob_count": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "git": {
+      "type": "object",
+      "properties": {
+        "remote_url": { "type": ["string", "null"] },
+        "branch": { "type": ["string", "null"] },
+        "base_commit": { "type": ["string", "null"] },
+        "head_commit": { "type": ["string", "null"] },
+        "commits_created": { "type": "array", "items": { "type": "string" } },
+        "diff_stat": {
+          "type": "object",
+          "properties": {
+            "files_changed": { "type": "integer", "minimum": 0 },
+            "insertions": { "type": "integer", "minimum": 0 },
+            "deletions": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "subagents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "parent_id", "atif_file"],
+        "properties": {
+          "id": { "type": "string" },
+          "parent_id": { "type": "string" },
+          "role": { "type": ["string", "null"] },
+          "atif_file": { "type": "string" }
+        }
+      }
+    },
+    "redaction": {
+      "type": "object",
+      "required": ["engine_version", "total_redactions", "counts_by_category", "quarantined"],
+      "properties": {
+        "engine_version": { "type": "string" },
+        "total_redactions": { "type": "integer", "minimum": 0 },
+        "counts_by_category": {
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        },
+        "quarantined": { "type": "boolean" }
+      }
+    },
+    "outcome_signals": {
+      "type": "object",
+      "properties": {
+        "last_test_command": { "type": ["string", "null"] },
+        "last_test_exit_code": { "type": ["integer", "null"] },
+        "last_build_exit_code": { "type": ["integer", "null"] }
+      }
+    }
+  }
+}

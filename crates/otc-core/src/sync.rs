@@ -1,8 +1,9 @@
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
-use anyhow::Result;
+use anyhow::{bail, Result};
 use otc_adapters::Platform;
 use serde_json::Value;
 
@@ -15,7 +16,30 @@ pub struct SyncSummary {
     pub synced_sessions: usize,
 }
 
-pub fn sync_repo_sessions(repo_root: &Path, platform_filter: Option<Platform>) -> Result<SyncSummary> {
+pub fn parse_duration_str(raw: &str) -> Result<Duration> {
+    let s = raw.trim().to_ascii_lowercase();
+    if s.len() < 2 {
+        bail!("invalid duration '{raw}'; expected e.g. 7d, 24h, or 30m");
+    }
+    let (num_str, unit) = s.split_at(s.len() - 1);
+    let num: u64 = num_str
+        .parse()
+        .map_err(|_| anyhow::anyhow!("invalid numeric duration '{raw}'"))?;
+    let secs = match unit {
+        "d" => num.saturating_mul(86_400),
+        "h" => num.saturating_mul(3_600),
+        "m" => num.saturating_mul(60),
+        "s" => num,
+        _ => bail!("invalid duration unit in '{raw}'; use d, h, m, or s"),
+    };
+    Ok(Duration::from_secs(secs))
+}
+
+pub fn sync_repo_sessions(
+    repo_root: &Path,
+    platform_filter: Option<Platform>,
+    since: Option<Duration>,
+) -> Result<SyncSummary> {
     let Some(cfg) = load_config(repo_root)? else {
         return Ok(SyncSummary::default());
     };
@@ -23,6 +47,7 @@ pub fn sync_repo_sessions(repo_root: &Path, platform_filter: Option<Platform>) -
         return Ok(SyncSummary::default());
     }
 
+    let cutoff = since.and_then(|d| SystemTime::now().checked_sub(d));
     let mut summary = SyncSummary::default();
     let Some(home) = dirs::home_dir() else {
         return Ok(summary);
@@ -35,6 +60,12 @@ pub fn sync_repo_sessions(repo_root: &Path, platform_filter: Option<Platform>) -
         }
         let candidates = discover_candidate_logs(&home, plat);
         for (session_id, log_path) in candidates {
+            if let Some(min_time) = cutoff {
+                let mtime = fs::metadata(&log_path).and_then(|m| m.modified()).ok();
+                if mtime.is_some_and(|t| t < min_time) {
+                    continue;
+                }
+            }
             summary.scanned_files += 1;
             if transcript_belongs_to_repo(&log_path, repo_root)
                 && sync_transcript_file(repo_root, &cfg, plat, &session_id, &log_path)?

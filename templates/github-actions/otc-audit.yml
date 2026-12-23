@@ -1,0 +1,31 @@
+name: OTC Trajectory Audit
+
+on:
+  pull_request:
+    paths:
+      - ".trajectories/**"
+  push:
+    branches: [main]
+    paths:
+      - ".trajectories/**"
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install otc
+        run: cargo install --git https://github.com/belowthetree/open-the-closed.git otc-cli
+      - name: Run strict trajectory audit
+        run: |
+          set +e
+          otc audit --strict --format sarif > otc-audit.sarif
+          code=$?
+          cat otc-audit.sarif
+          exit $code
+      - name: Upload SARIF report
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: otc-audit.sarif

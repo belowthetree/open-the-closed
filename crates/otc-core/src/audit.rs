@@ -25,6 +25,50 @@ impl AuditReport {
             self.findings.iter().any(|f| f.severity == "high")
         }
     }
+
+    pub fn to_sarif_json(&self) -> serde_json::Value {
+        let results: Vec<serde_json::Value> = self
+            .findings
+            .iter()
+            .map(|f| {
+                let level = match f.severity.as_str() {
+                    "high" => "error",
+                    "medium" => "warning",
+                    _ => "note",
+                };
+                serde_json::json!({
+                    "ruleId": f.rule,
+                    "level": level,
+                    "message": { "text": f.message },
+                    "locations": [
+                        {
+                            "physicalLocation": {
+                                "artifactLocation": { "uri": f.file },
+                                "region": { "startLine": f.line.max(1) }
+                            }
+                        }
+                    ]
+                })
+            })
+            .collect();
+
+        serde_json::json!({
+            "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+            "version": "2.1.0",
+            "runs": [
+                {
+                    "tool": {
+                        "driver": {
+                            "name": "open-the-closed",
+                            "informationUri": "https://github.com/belowthetree/open-the-closed",
+                            "version": crate::OTC_VERSION
+                        }
+                    },
+                    "results": results
+                }
+            ]
+        })
+    }
 }
 
 pub fn run_audit(repo_root: &Path, staged_only: bool) -> Result<AuditReport> {

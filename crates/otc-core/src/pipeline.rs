@@ -14,7 +14,9 @@ use otc_adapters::{
 use otc_atif::{
     AgentInfo, AtifExtension, AtifHeader, AtifRecord, AtifStep, ContentBlock, ATIF_SCHEMA_VERSION,
 };
-use otc_git::{collect_git_snapshot, find_repo_root, stage_path, GitContext};
+use otc_git::{
+    collect_git_snapshot, commit_files_to_orphan_branch, find_repo_root, stage_path, GitContext,
+};
 use otc_redact::{RedactionReport, Redactor};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -199,11 +201,13 @@ pub fn process_hook_event(
         ensure_session_header(repo_root, cfg, &mut wm)?;
     }
 
-    if wm.header_written || !cfg.filters.ignore_empty_sessions {
+    if (wm.header_written || !cfg.filters.ignore_empty_sessions) && model_allowed(cfg, &wm) {
         write_meta_json(repo_root, cfg, &wm)?;
         if cfg.storage.workflow == WorkflowMode::AutoStage && !wm.quarantined {
             let session_dir = trajectories_dir(repo_root).join(&wm.session_rel_dir);
             let _ = stage_path(repo_root, &session_dir);
+        } else if cfg.storage.workflow == WorkflowMode::OrphanBranch && !wm.quarantined {
+            commit_session_to_orphan_branch(repo_root, cfg, &wm)?;
         }
     }
 
@@ -232,8 +236,11 @@ pub fn sync_transcript_file(
     let prev_offset = wm.byte_offset;
     sync_main_transcript(repo_root, cfg, &mut wm, &tp, false)?;
     let changed = wm.byte_offset != prev_offset;
-    if changed && wm.header_written {
+    if changed && wm.header_written && model_allowed(cfg, &wm) {
         write_meta_json(repo_root, cfg, &wm)?;
+        if cfg.storage.workflow == WorkflowMode::OrphanBranch && !wm.quarantined {
+            commit_session_to_orphan_branch(repo_root, cfg, &wm)?;
+        }
     }
     save_watermark(&st_dir, session_id, &wm)?;
     Ok(changed)
@@ -312,6 +319,10 @@ fn sync_main_transcript(
         return Ok(());
     }
 
+    if !model_allowed(cfg, wm) {
+        return Ok(());
+    }
+
     append_atif_steps(
         repo_root,
         cfg,
@@ -322,6 +333,49 @@ fn sync_main_transcript(
     )?;
 
     if cfg.privacy.include_subagents {
+        // Refresh any previously discovered subagents (handles async/delayed subagent completion).
+        let existing_subs = wm.subagents.clone();
+        for existing in existing_subs {
+            let candidate = if wm.platform == Platform::Antigravity {
+                guess_antigravity_subagent_log(transcript_path, &existing.id)
+            } else if wm.platform == Platform::Claude {
+                guess_claude_subagent_log(transcript_path, &wm.session_id, &existing.id)
+            } else {
+                None
+            };
+            if let Some(p) = candidate {
+                let _ = sync_subagent_transcript(
+                    repo_root,
+                    cfg,
+                    wm,
+                    wm.platform,
+                    &existing.id,
+                    existing.role.as_deref(),
+                    &p,
+                )?;
+            }
+        }
+
+        // Discover new Claude Code subagent logs under <transcript_dir>/<session_id>/subagents/*.jsonl.
+        if wm.platform == Platform::Claude {
+            for (agent_id, sub_path) in discover_claude_subagent_logs(transcript_path, &wm.session_id)
+            {
+                if let Some(rec) = sync_subagent_transcript(
+                    repo_root,
+                    cfg,
+                    wm,
+                    wm.platform,
+                    &agent_id,
+                    None,
+                    &sub_path,
+                )? {
+                    if !wm.subagents.iter().any(|s| s.id == rec.id) {
+                        wm.subagents.push(rec);
+                    }
+                }
+            }
+        }
+
         for sub in batch.discovered_subagents {
             let discovered_path = sub
                 .transcript_path
@@ -351,7 +405,7 @@ fn ensure_session_header(repo_root: &Path, cfg: &OtcConfig, wm: &mut Watermark) 
     if wm.header_written {
         return Ok(());
     }
-    let session_dir = target_session_dir(repo_root, wm);
+    let session_dir = target_session_dir(repo_root, cfg, wm);
     fs::create_dir_all(&session_dir)?;
 
     if matches!(cfg.storage.format, StorageFormat::Atif | StorageFormat::Both) {
@@ -391,9 +445,7 @@ fn append_atif_steps(
 ) -> Result<()> {
     let redactor = Redactor::new(cfg.privacy.to_redaction_config(repo_root));
     let mut batch_report = RedactionReport::default();
-
-    let session_dir_pre = target_session_dir(repo_root, wm);
-    let blobs_dir = session_dir_pre.join("blobs").join("sha256");
+    let mut pending_blobs: Vec<(String, Vec<u8>)> = Vec::new();
 
     for step in &mut steps {
         redact_and_trim_step(
@@ -402,8 +454,7 @@ fn append_atif_steps(
             &mut wm.redaction_state,
             &mut batch_report,
             cfg,
-            &blobs_dir,
-            &mut wm.blob_count,
+            &mut pending_blobs,
         );
     }
 
@@ -422,11 +473,23 @@ fn append_atif_steps(
         wm.quarantined = true;
     }
 
-    let session_dir = target_session_dir(repo_root, wm);
+    let session_dir = target_session_dir(repo_root, cfg, wm);
     fs::create_dir_all(&session_dir)?;
-    if !wm.quarantined {
-        ensure_session_header(repo_root, cfg, wm)?;
+
+    if !pending_blobs.is_empty() {
+        let blobs_dir = session_dir.join("blobs").join("sha256");
+        for (name, bytes) in pending_blobs {
+            let blob_path = blobs_dir.join(name);
+            if !blob_path.exists()
+                && fs::create_dir_all(&blobs_dir).is_ok()
+                && atomic_write_bytes(&blob_path, &bytes).is_ok()
+            {
+                wm.blob_count += 1;
+            }
+        }
     }
+
+    ensure_session_header(repo_root, cfg, wm)?;
 
     if matches!(cfg.storage.format, StorageFormat::Atif | StorageFormat::Both) && !steps.is_empty() {
         let atif_path = session_dir.join("trajectory.atif.jsonl");
@@ -498,12 +561,13 @@ fn sync_subagent_transcript(
 
     let redactor = Redactor::new(cfg.privacy.to_redaction_config(repo_root));
     let mut report = RedactionReport::default();
-    let parent_dir = target_session_dir(repo_root, parent_wm);
+    let parent_dir = target_session_dir(repo_root, cfg, parent_wm);
     let sub_dir = parent_dir.join("subagents");
     fs::create_dir_all(&sub_dir)?;
     let safe_sub = sanitize_id_for_filename(agent_id);
     let sub_file = sub_dir.join(format!("{safe_sub}.atif.jsonl"));
     let blobs_dir = parent_dir.join("blobs").join("sha256");
+    let mut pending_blobs: Vec<(String, Vec<u8>)> = Vec::new();
 
     let mut buf = String::new();
     if !sub_wm.header_written {
@@ -541,11 +605,20 @@ fn sync_subagent_transcript(
             &mut parent_wm.redaction_state,
             &mut report,
             cfg,
-            &blobs_dir,
-            &mut parent_wm.blob_count,
+            &mut pending_blobs,
         );
         buf.push_str(&serde_json::to_string(&AtifRecord::Step(step))?);
         buf.push('\n');
+    }
+
+    for (name, bytes) in pending_blobs {
+        let blob_path = blobs_dir.join(name);
+        if !blob_path.exists()
+            && fs::create_dir_all(&blobs_dir).is_ok()
+            && atomic_write_bytes(&blob_path, &bytes).is_ok()
+        {
+            parent_wm.blob_count += 1;
+        }
     }
 
     parent_wm.redaction_report.merge(&report);
@@ -569,8 +642,7 @@ fn redact_and_trim_step(
     red_state: &mut otc_redact::RedactionState,
     report: &mut RedactionReport,
     cfg: &OtcConfig,
-    blobs_dir: &Path,
-    blob_count: &mut u64,
+    pending_blobs: &mut Vec<(String, Vec<u8>)>,
 ) {
     if let Some(thinking) = &step.thinking {
         step.thinking = Some(redactor.redact_text(thinking, red_state, report));
@@ -578,11 +650,7 @@ fn redact_and_trim_step(
 
     for block in &mut step.content {
         if let ContentBlock::Text { text } = block {
-            let cleaned = if cfg.privacy.include_subagents && !cfg.storage.omit_binary_media {
-                text.clone()
-            } else {
-                omit_inline_base64_images(text, cfg.storage.omit_binary_media)
-            };
+            let cleaned = omit_inline_base64_images(text, cfg.storage.omit_binary_media);
             *text = redactor.redact_text(&cleaned, red_state, report);
         }
     }
@@ -604,13 +672,7 @@ fn redact_and_trim_step(
                     let mut hasher = Sha256::new();
                     hasher.update(sanitized.as_bytes());
                     let hash = hex::encode(hasher.finalize());
-                    let blob_path = blobs_dir.join(format!("{hash}.txt"));
-                    if !blob_path.exists()
-                        && fs::create_dir_all(blobs_dir).is_ok()
-                        && atomic_write_bytes(&blob_path, sanitized.as_bytes()).is_ok()
-                    {
-                        *blob_count += 1;
-                    }
+                    pending_blobs.push((format!("{hash}.txt"), sanitized.as_bytes().to_vec()));
                     action.output_blob_ref = Some(format!("blobs/sha256/{hash}.txt"));
                 }
                 let cut = floor_char_boundary(&sanitized, max_bytes);
@@ -663,19 +725,88 @@ fn floor_char_boundary(s: &str, max_bytes: usize) -> usize {
     idx
 }
 
-fn target_session_dir(repo_root: &Path, wm: &Watermark) -> std::path::PathBuf {
+fn target_session_dir(repo_root: &Path, cfg: &OtcConfig, wm: &Watermark) -> std::path::PathBuf {
     if wm.quarantined {
         state_dir(repo_root)
             .join("quarantine")
             .join(sanitize_id_for_filename(&wm.session_id))
+    } else if cfg.storage.workflow == WorkflowMode::OrphanBranch {
+        state_dir(repo_root)
+            .join("orphan-staging")
+            .join(&wm.session_rel_dir)
     } else {
         trajectories_dir(repo_root).join(&wm.session_rel_dir)
     }
 }
 
+fn model_allowed(cfg: &OtcConfig, wm: &Watermark) -> bool {
+    if cfg.filters.allowed_models.is_empty() || wm.models_used.is_empty() {
+        return true;
+    }
+    wm.models_used.iter().any(|m| {
+        cfg.filters
+            .allowed_models
+            .iter()
+            .any(|allowed| allowed.eq_ignore_ascii_case(m))
+    })
+}
+
+fn commit_session_to_orphan_branch(
+    repo_root: &Path,
+    cfg: &OtcConfig,
+    wm: &Watermark,
+) -> Result<()> {
+    let staging_dir = target_session_dir(repo_root, cfg, wm);
+    let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+    collect_files_with_prefix(
+        &staging_dir,
+        &format!(".trajectories/{}", wm.session_rel_dir),
+        &mut files,
+    );
+
+    for meta_name in ["DATASET.json", "README.md", "config.json"] {
+        let p = trajectories_dir(repo_root).join(meta_name);
+        if p.is_file() {
+            if let Ok(bytes) = fs::read(&p) {
+                files.push((format!(".trajectories/{meta_name}"), bytes));
+            }
+        }
+    }
+
+    if files.is_empty() {
+        return Ok(());
+    }
+    let short: String = sanitize_id_for_filename(&wm.session_id)
+        .chars()
+        .take(8)
+        .collect();
+    let msg = format!("otc: sync {} ({short})", wm.platform.as_str());
+    commit_files_to_orphan_branch(repo_root, "trajectories", &files, &msg)
+        .map_err(anyhow::Error::msg)?;
+    Ok(())
+}
+
+fn collect_files_with_prefix(dir: &Path, prefix: &str, out: &mut Vec<(String, Vec<u8>)>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let rel = format!("{prefix}/{name}");
+        if p.is_dir() {
+            collect_files_with_prefix(&p, &rel, out);
+        } else if p.is_file() {
+            if let Ok(bytes) = fs::read(&p) {
+                out.push((rel, bytes));
+            }
+        }
+    }
+}
+
 fn write_meta_json(repo_root: &Path, cfg: &OtcConfig, wm: &Watermark) -> Result<()> {
     let git = collect_git_snapshot(repo_root, wm.base_commit.as_deref());
-    let session_dir = target_session_dir(repo_root, wm);
+    let session_dir = target_session_dir(repo_root, cfg, wm);
     fs::create_dir_all(&session_dir)?;
 
     let meta = SessionMeta {
@@ -760,6 +891,45 @@ fn wait_for_flush_lag(path: &Path, prev_offset: u64, max_wait: Duration) {
         }
         thread::sleep(Duration::from_millis(50));
     }
+}
+
+fn discover_claude_subagent_logs(
+    parent_transcript: &Path,
+    session_id: &str,
+) -> Vec<(String, std::path::PathBuf)> {
+    let Some(parent_dir) = parent_transcript.parent() else {
+        return Vec::new();
+    };
+    let sub_dir = parent_dir.join(session_id).join("subagents");
+    let Ok(entries) = fs::read_dir(&sub_dir) else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_file() && p.extension().and_then(|s| s.to_str()) == Some("jsonl") {
+            let id = p
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("subagent")
+                .to_string();
+            found.push((id, p));
+        }
+    }
+    found
+}
+
+fn guess_claude_subagent_log(
+    parent_transcript: &Path,
+    session_id: &str,
+    agent_id: &str,
+) -> Option<std::path::PathBuf> {
+    let parent_dir = parent_transcript.parent()?;
+    let candidate = parent_dir
+        .join(session_id)
+        .join("subagents")
+        .join(format!("{agent_id}.jsonl"));
+    candidate.exists().then_some(candidate)
 }
 
 fn guess_antigravity_subagent_log(parent_transcript: &Path, sub_id: &str) -> Option<std::path::PathBuf> {
