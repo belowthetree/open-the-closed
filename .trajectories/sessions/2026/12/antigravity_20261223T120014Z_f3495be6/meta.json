@@ -1,0 +1,60 @@
+{
+  "schema_version": "1.0.0",
+  "session_id": "f3495be6-903e-4331-8a8c-e0562bb18579",
+  "platform": "antigravity",
+  "otc_version": "0.1.0",
+  "models_used": [
+    "gemini-pro-orchestrator-neon",
+    "gemini-flash-worker-agy"
+  ],
+  "started_at": "2026-12-23T12:00:14Z",
+  "updated_at": "2026-12-23T13:40:22Z",
+  "turn_count": 14,
+  "step_count": 214,
+  "token_summary": {
+    "input_tokens": 5430189,
+    "cache_read_tokens": 41823677,
+    "output_tokens": 395968
+  },
+  "storage": {
+    "format": "atif",
+    "atif_file": "trajectory.atif.jsonl",
+    "blob_count": 0
+  },
+  "git": {
+    "remote_url": "https://github.com/belowthetree/open-the-closed.git",
+    "branch": "main",
+    "base_commit": "d552b092dedb8a82795c26f45e5deea85315ef33",
+    "head_commit": "592d21a5669371a17c2ce3fd70c8c739eb31a2f0",
+    "commits_created": [
+      "592d21a5669371a17c2ce3fd70c8c739eb31a2f0",
+      "ec492514f6170200a9beeef24c8d7eae80ac54a6"
+    ],
+    "diff_stat": {
+      "files_changed": 54,
+      "insertions": 3992,
+      "deletions": 148
+    }
+  },
+  "subagents": [],
+  "redaction": {
+    "engine_version": "0.1.0",
+    "total_redactions": 980,
+    "counts_by_category": {
+      "api_key": 3,
+      "auth_token": 1,
+      "github_token": 12,
+      "home_path": 316,
+      "private_ip": 1,
+      "private_key": 2,
+      "url_credential": 7,
+      "workspace_path": 638
+    },
+    "quarantined": false
+  },
+  "outcome_signals": {
+    "last_test_command": "cargo clippy --workspace --all-targets -- -D warnings; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\ncargo test --workspace; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\ncargo install --path crates/otc-cli --locked --force; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\nWrite-Output \"=== REINSTALL COMPLETE ===\"",
+    "last_test_exit_code": 101,
+    "last_build_exit_code": 0
+  }
+}

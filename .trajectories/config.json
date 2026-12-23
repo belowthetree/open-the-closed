@@ -1,0 +1,52 @@
+{
+  "$schema": "https://raw.githubusercontent.com/belowthetree/open-the-closed/main/schemas/config.schema.json",
+  "schema_version": "1.0.0",
+  "enabled": true,
+  "platforms": {
+    "claude-code": {
+      "enabled": true
+    },
+    "antigravity": {
+      "enabled": true
+    },
+    "codex": {
+      "enabled": true
+    }
+  },
+  "storage": {
+    "dir": ".trajectories",
+    "format": "atif",
+    "workflow": "working-tree",
+    "compress": "none",
+    "max_inline_output_bytes": 65536,
+    "externalize_large_blobs": true,
+    "omit_binary_media": true,
+    "git_lfs_threshold_bytes": 0
+  },
+  "privacy": {
+    "include_thinking": true,
+    "include_subagents": true,
+    "anonymize_home_paths": true,
+    "anonymize_emails": false,
+    "anonymize_private_ips": true,
+    "strict_quarantine": false,
+    "sensitive_file_globs": [
+      ".env*",
+      "*.pem",
+      "*.key",
+      "*.p12",
+      "id_rsa*",
+      "*credentials*",
+      ".aws/*",
+      ".npmrc",
+      ".netrc",
+      "kubeconfig"
+    ],
+    "extra_redaction_patterns": [],
+    "allowlist_patterns": []
+  },
+  "filters": {
+    "allowed_models": [],
+    "ignore_empty_sessions": true
+  }
+}

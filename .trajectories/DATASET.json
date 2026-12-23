@@ -1,0 +1,37 @@
+{
+  "spec_version": "1.0.0",
+  "dataset_id": "github.com/belowthetree/open-the-closed/trajectories",
+  "license": "CC-BY-4.0",
+  "ai_training_consent": {
+    "allowed": true,
+    "permitted_uses": [
+      "sft",
+      "rl",
+      "evaluation",
+      "research"
+    ],
+    "requires_attribution": true
+  },
+  "attribution": {
+    "name": "open-the-closed contributors",
+    "url": "https://github.com/belowthetree/open-the-closed"
+  },
+  "redaction_policy": {
+    "engine": "open-the-closed",
+    "engine_version": "0.1.0",
+    "layers": [
+      "sensitive_files",
+      "regex_rules",
+      "entropy_heuristic",
+      "path_pii_anonymization"
+    ]
+  },
+  "data_provenance": {
+    "collection_mode": "opt-in-repository",
+    "contributor_consent_statement": "See CONTRIBUTING.md for contributor trajectory licensing terms.",
+    "formats": [
+      "ATIF-v2.0"
+    ]
+  },
+  "takedown_contact": "security@example.org"
+}

@@ -1,0 +1,3 @@
+sessions/** linguist-generated=true
+sessions/**/*.jsonl text eol=lf
+sessions/**/blobs/** binary
